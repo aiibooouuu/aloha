@@ -1,25 +1,55 @@
-import { Link } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import React from 'react';
-import { Platform } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+} from 'react-native';
 
-export function ExternalLink(
-  props: Omit<React.ComponentProps<typeof Link>, 'href'> & { href: string }
-) {
+import { theme } from '@/constants/theme';
+
+type ExternalLinkProps = {
+  href: string;
+  children: React.ReactNode;
+};
+
+export default function ExternalLink({
+  href,
+  children,
+}: ExternalLinkProps) {
+  const handlePress = async () => {
+    const supported = await Linking.canOpenURL(href);
+
+    if (supported) {
+      await Linking.openURL(href);
+    }
+  };
+
   return (
-    <Link
-      target="_blank"
-      {...props}
-      // @ts-expect-error: External URLs are not typed.
-      href={props.href}
-      onPress={(e) => {
-        if (Platform.OS !== 'web') {
-          // Prevent the default behavior of linking to the default browser on native.
-          e.preventDefault();
-          // Open the link in an in-app browser.
-          WebBrowser.openBrowserAsync(props.href as string);
-        }
-      }}
-    />
+    <Pressable
+      accessibilityRole="link"
+      onPress={handlePress}
+      style={({ pressed }) => [
+        styles.link,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Text style={styles.text}>{children}</Text>
+    </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  link: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  text: {
+    color: theme.dark.action,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+});

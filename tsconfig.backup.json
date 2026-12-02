@@ -1,0 +1,24 @@
+
+
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": [
+    "types/backup.ts",
+    "constants/theme.ts",
+    "types/home.ts",
+    "types/friends.ts",
+    "storage/diary.ts",
+    "storage/profile.ts",
+    "storage/backupValidation.ts",
+    "crypto/backupManager.ts",
+    "storage/session.ts",
+    "services/authService.ts",
+    "crypto/identitySigning.ts",
+    "services/backupSyncService.ts",
+    "services/backupSetupService.ts",
+    "services/backupRestoreService.ts"
+  ]
+}

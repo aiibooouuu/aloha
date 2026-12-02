@@ -1,31 +1,43 @@
-import { StyleSheet } from 'react-native';
+// two.tsx
+import React from 'react';
+import { SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
-import EditScreenInfo from '@/components/EditScreenInfo';
-import { Text, View } from '@/components/Themed';
+import { useTheme } from '@/contexts/theme-context';
+import { ThemeTokens } from '@/constants/theme';
 
-export default function TabTwoScreen() {
+export default function TwoScreen() {
+  const { tokens } = useTheme();
+  const styles = React.useMemo(() => createStyles(tokens), [tokens]);
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Tab Two</Text>
-      <View style={styles.separator} lightColor="#eee" darkColor="rgba(255,255,255,0.1)" />
-      <EditScreenInfo path="app/(tabs)/two.tsx" />
-    </View>
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.container}>
+        <Text style={styles.eyebrow}>ALOHA</Text>
+
+        <View style={styles.content}>
+          <Text style={styles.title}>Coming soon</Text>
+          <Text style={styles.description}>
+            This screen is reserved for future Aloha functionality.
+          </Text>
+        </View>
+      </View>
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  separator: {
-    marginVertical: 30,
-    height: 1,
-    width: '80%',
-  },
-});
+function createStyles(t: ThemeTokens) {
+  return StyleSheet.create({
+    safeArea: { flex: 1, backgroundColor: t.bg },
+    container: { flex: 1, paddingHorizontal: 24, paddingTop: 24 },
+    eyebrow: { color: t.action, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
+    content: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    title: { color: t.textPrimary, fontSize: 26, fontWeight: '700', marginBottom: 10 },
+    description: {
+      maxWidth: 320,
+      color: t.highlight,
+      fontSize: 15,
+      lineHeight: 23,
+      textAlign: 'center',
+    },
+  });
+}

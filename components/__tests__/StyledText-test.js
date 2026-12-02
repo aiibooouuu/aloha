@@ -1,10 +1,34 @@
-import * as React from 'react';
+import React from 'react';
 import renderer from 'react-test-renderer';
 
-import { MonoText } from '../StyledText';
+import StyledText from '../StyledText';
 
-it(`renders correctly`, () => {
-  const tree = renderer.create(<MonoText>Snapshot test!</MonoText>).toJSON();
+describe('StyledText', () => {
+  it('renders body text by default', () => {
+    const tree = renderer.create(
+      <StyledText>Hello Aloha</StyledText>,
+    ).toJSON();
 
-  expect(tree).toMatchSnapshot();
+    expect(tree).toBeTruthy();
+  });
+
+  it('renders heading text', () => {
+    const tree = renderer.create(
+      <StyledText type="heading">
+        Hello Aloha
+      </StyledText>,
+    ).toJSON();
+
+    expect(tree).toBeTruthy();
+  });
+
+  it('renders link text', () => {
+    const tree = renderer.create(
+      <StyledText type="link">
+        Open
+      </StyledText>,
+    ).toJSON();
+
+    expect(tree).toBeTruthy();
+  });
 });
