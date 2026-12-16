@@ -19,9 +19,10 @@ import {
   BookOpen,
   CalendarDays,
   House,
+  Map,
   Plus,
   Settings,
-  Users,
+  Users
 } from 'lucide-react-native';
 
 import { useTheme } from '@/contexts/theme-context';
@@ -31,8 +32,8 @@ import { getUnreadSendCount } from '@/storage/inbox';
 import { useRouter } from 'expo-router';
 
 const TAB_ITEMS = [
-  { route: 'index', label: 'Home', icon: House },
-  { route: 'friends', label: 'Friends', icon: Users },
+  { route: 'index', label: 'Home', icon: House }, 
+  { route: 'friends', label: 'City', icon: Map },
   { route: 'plan', label: 'Calendar', icon: CalendarDays },
   { route: 'settings', label: 'Settings', icon: Settings },
 ] as const;
