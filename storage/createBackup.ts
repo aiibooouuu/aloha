@@ -7,6 +7,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isValidAction, isValidMood } from '@/components/city/data/cityActivities';
 import type { CounterStore } from '@/services/cityPresenceProtocol';
 
+
+
+import { createBackupPayload } from '@/storage/backupPayload';
+import { validateBackupPayload } from '@/storage/backupValidation';
+import type { BackupPayload } from '@/types/backup';
+
 const PRESENCE_KEY = '@aloha/city/localPresence';
 const SHARING_KEY = '@aloha/city/presenceSharing';
 const COUNTERS_KEY = '@aloha/city/presenceCounters';
@@ -127,4 +133,22 @@ export function createAsyncStorageCounterStore(): CounterStore {
         }
       }),
   };
+}
+
+/**
+ * Creates and validates the complete Aloha backup payload.
+ *
+ * This function does not encrypt or sign the payload.
+ * Encryption and signing are handled by backupManager.ts.
+ */
+export async function createValidatedBackupPayload(): Promise<BackupPayload> {
+  const payload = await createBackupPayload();
+
+  if (!validateBackupPayload(payload)) {
+    throw new Error(
+      'Backup validation failed. The generated backup does not match the expected schema.',
+    );
+  }
+
+  return payload;
 }

@@ -10,7 +10,7 @@ import { Canvas, Fill, Group } from '@shopify/react-native-skia';
 
 import { CITY_CONFIG, CITY_PALETTES } from '../CityConfig';
 import { gridToWorld, worldToGrid } from '../CityCoordinates';
-import { CITY_BUILDINGS } from '../data/cityBuildings';
+import { CITY_ALL_BUILDINGS, CITY_BUILDINGS } from '../data/cityBuildings';
 import { useCityCameraContext } from '../hooks/useCityCamera';
 import { getBaseView } from '../CityViewport';
 import type {
@@ -32,6 +32,10 @@ import CityGroundVegetation, {
 } from './CityVegetation';
 import CityBuildingDetails from './CityBuildingDetails';
 import { getTownBuildingDepthItems } from './CityTownBuildings';
+import {
+  CityPocketParks,
+  getNeighbourhoodDepthItems,
+} from './CityNeighbourhoodLandmarks';
 import { getCityLifeDepthItems } from './CityLife';
 import CityFlatLandmarkDecorations, {
   getLandmarkPropDepthItems,
@@ -50,7 +54,7 @@ type Props = {
 const FLAT_KINDS = new Set(['garden', 'square']);
 
 function hitBuilding(world: P): CityBuilding | undefined {
-  const ordered = [...CITY_BUILDINGS]
+  const ordered = [...CITY_ALL_BUILDINGS]
     .filter((b) => b.interactive)
     .sort(
       (a, b) =>
@@ -156,13 +160,19 @@ function CityLandscape({
     }));
 
     const townBuildings = getTownBuildingDepthItems(season, timeOfDay);
+    const neighbourhoodLandmarks = getNeighbourhoodDepthItems(season, timeOfDay);
     const cityLife = getCityLifeDepthItems(season, timeOfDay);
     const vegetation = getVegetationDepthItems(season, timeOfDay);
     const props = getLandmarkPropDepthItems(timeOfDay);
 
-    return [...tallBuildings, ...townBuildings, ...cityLife, ...vegetation, ...props].sort(
-      (a, b) => a.depth - b.depth,
-    );
+    return [
+      ...tallBuildings,
+      ...townBuildings,
+      ...neighbourhoodLandmarks,
+      ...cityLife,
+      ...vegetation,
+      ...props,
+    ].sort((a, b) => a.depth - b.depth);
   }, [season, timeOfDay, residents]);
 
   return (
@@ -176,6 +186,7 @@ function CityLandscape({
               <CityTerrain season={season} />
               <CityRoads season={season} />
               <CityPaths season={season} />
+              <CityPocketParks season={season} />
               <CityFlatLandmarkDecorations season={season} timeOfDay={timeOfDay} />
               <CityGroundVegetation season={season} />
 
@@ -183,9 +194,12 @@ function CityLandscape({
                 <Group key={it.key}>{it.node}</Group>
               ))}
 
-              {/* Clash-of-Clans dense coniferous pine forest framing the last buildings */}
               <CityBoundaryForest season={season} />
-              <CityWorldLighting timeOfDay={timeOfDay} reducedMotion={reducedMotion} animationIntensity={animationIntensity} />
+              <CityWorldLighting
+                timeOfDay={timeOfDay}
+                reducedMotion={reducedMotion}
+                animationIntensity={animationIntensity}
+              />
             </Group>
 
             <CityWeatherEffects
@@ -197,7 +211,12 @@ function CityLandscape({
               animationIntensity={animationIntensity}
             />
 
-            <CityAtmosphereOverlay season={season} timeOfDay={timeOfDay} width={size.width} height={size.height} />
+            <CityAtmosphereOverlay
+              season={season}
+              timeOfDay={timeOfDay}
+              width={size.width}
+              height={size.height}
+            />
           </Canvas>
         </Pressable>
       )}

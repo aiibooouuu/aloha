@@ -13,6 +13,7 @@ import type { CityResident } from '../CityTypes';
 import { getMood } from '../data/cityActivities';
 import { useCityCameraContext } from '../hooks/useCityCamera';
 import { getBaseView } from '../CityViewport';
+import { MoodBlobatar } from '../controls/CityPresenceIcons';
 
 const AVATAR = 26;
 const RING = 3;
@@ -62,7 +63,7 @@ const Marker = memo(function Marker({ resident, selected, onPress }: MarkerProps
   };
 
   const ringColor = selected ? '#F2A65A' : resident.isCurrentUser ? '#7BC17E' : '#FFFFFF';
-  const emoji = getMood(resident.mood)?.emoji;
+  const mood = getMood(resident.mood);  
 
   return (
     <Animated.View style={[styles.marker, style]}>
@@ -80,9 +81,9 @@ const Marker = memo(function Marker({ resident, selected, onPress }: MarkerProps
           style={[styles.dot, { backgroundColor: resident.online ? '#4CAF50' : '#9AA0A6' }]}
         />
       )}
-      {emoji && (
+      {mood && (
         <View style={styles.mood}>
-          <Text style={styles.moodText}>{emoji}</Text>
+          <MoodBlobatar mood={mood} size={14} />
         </View>
       )}
 

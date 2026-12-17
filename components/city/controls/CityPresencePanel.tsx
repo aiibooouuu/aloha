@@ -1,13 +1,15 @@
 import React from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { X } from 'lucide-react-native';
 
 import { useTheme } from '@/contexts/theme-context';
 import { fonts } from '@/constants/theme';
+import { adjustColor } from '@/components/ClaySurface';
 import type { LocalPresence } from '@/storage/cityPresence';
 
 import { ACTIVITIES, MOODS, getActivity, getMood } from '../data/cityActivities';
+import { MoodBlobatar, PixelActivityIcon } from './CityPresenceIcons';
 
 type Props = {
   presence: LocalPresence | null;
@@ -38,8 +40,9 @@ export default function CityPresencePanel({
   onSharingChange,
 }: Props) {
   const { tokens } = useTheme();
-  const mood = getMood(presence?.mood);
+  const mood = getMood(presence?.mood) ?? MOODS[0];
   const activity = getActivity(presence?.action);
+  const wellBg = adjustColor(tokens.surface, -6);
 
   if (!open) {
     if (hideLauncher) return null;
@@ -47,10 +50,26 @@ export default function CityPresencePanel({
       <Pressable
         onPress={() => onOpenChange(true)}
         accessibilityLabel="Set your mood and activity"
-        style={[styles.launcher, { bottom: bottomOffset, backgroundColor: tokens.surface, borderColor: tokens.borderMuted }]}
+        style={[
+          styles.launcher,
+          {
+            bottom: bottomOffset,
+            backgroundColor: tokens.surface,
+            borderColor: tokens.borderMuted,
+          },
+        ]}
       >
-        <Text style={styles.launcherEmoji}>{mood?.emoji ?? '🙂'}</Text>
-        {activity && activity.id !== 'home' && <Text style={styles.launcherSub}>{activity.emoji}</Text>}
+        <MoodBlobatar mood={mood} size={36} />
+        {activity && activity.id !== 'home' && (
+          <View
+            style={[
+              styles.launcherSubBadge,
+              { backgroundColor: tokens.action, borderColor: tokens.surface },
+            ]}
+          >
+            <PixelActivityIcon id={activity.id} size={12} color={tokens.textPrimary} />
+          </View>
+        )}
       </Pressable>
     );
   }
@@ -59,16 +78,25 @@ export default function CityPresencePanel({
     <Animated.View
       entering={FadeInDown.duration(180)}
       exiting={FadeOutDown.duration(140)}
-      style={[styles.panel, { bottom: bottomOffset, backgroundColor: tokens.surface, borderColor: tokens.borderMuted }]}
+      style={[
+        styles.panel,
+        {
+          bottom: bottomOffset,
+          backgroundColor: tokens.surface,
+          borderColor: tokens.borderMuted,
+        },
+      ]}
     >
       <View style={styles.header}>
-        <Text style={[styles.title, { color: tokens.textPrimary, fontFamily: fonts.bold }]}>How are you?</Text>
+        <Text style={[styles.title, { color: tokens.textPrimary, fontFamily: fonts.bold }]}>
+          How are you?
+        </Text>
         <Pressable onPress={() => onOpenChange(false)} accessibilityLabel="Close" hitSlop={12} style={styles.close}>
           <X size={20} strokeWidth={2.4} color={tokens.textPrimary} />
         </Pressable>
       </View>
 
-      <Text style={[styles.section, { color: tokens.highlight }]}>MOOD</Text>
+      <Text style={[styles.section, { color: tokens.highlight, fontFamily: fonts.bold }]}>MOOD</Text>
       <View style={styles.chips}>
         {MOODS.map((m) => {
           const selected = presence?.mood === m.id;
@@ -78,16 +106,25 @@ export default function CityPresencePanel({
               onPress={() => onSelectMood(m.id)}
               accessibilityLabel={`Mood: ${m.label}`}
               accessibilityState={{ selected }}
-              style={[styles.chip, { borderColor: tokens.borderMuted }, selected && { backgroundColor: tokens.action }]}
+              style={[
+                styles.chip,
+                { borderColor: tokens.borderMuted, backgroundColor: wellBg },
+                selected && {
+                  backgroundColor: tokens.action,
+                  borderColor: tokens.action,
+                },
+              ]}
             >
-              <Text style={styles.chipEmoji}>{m.emoji}</Text>
-              <Text style={[styles.chipLabel, { color: tokens.textPrimary }]}>{m.label}</Text>
+              <MoodBlobatar mood={m} size={22} />
+              <Text style={[styles.chipLabel, { color: tokens.textPrimary, fontFamily: fonts.semibold }]}>
+                {m.label}
+              </Text>
             </Pressable>
           );
         })}
       </View>
 
-      <Text style={[styles.section, { color: tokens.highlight }]}>ACTIVITY</Text>
+      <Text style={[styles.section, { color: tokens.highlight, fontFamily: fonts.bold }]}>ACTIVITY</Text>
       <View style={styles.chips}>
         {ACTIVITIES.map((a) => {
           const selected = (presence?.action ?? 'home') === a.id;
@@ -97,31 +134,68 @@ export default function CityPresencePanel({
               onPress={() => onSelectAction(a.id)}
               accessibilityLabel={`Activity: ${a.label}`}
               accessibilityState={{ selected }}
-              style={[styles.chip, { borderColor: tokens.borderMuted }, selected && { backgroundColor: tokens.action }]}
+              style={[
+                styles.chip,
+                { borderColor: tokens.borderMuted, backgroundColor: wellBg },
+                selected && {
+                  backgroundColor: tokens.action,
+                  borderColor: tokens.action,
+                },
+              ]}
             >
-              <Text style={styles.chipEmoji}>{a.emoji}</Text>
-              <Text style={[styles.chipLabel, { color: tokens.textPrimary }]}>{a.label}</Text>
+              <PixelActivityIcon id={a.id} size={16} color={tokens.textPrimary} />
+              <Text style={[styles.chipLabel, { color: tokens.textPrimary, fontFamily: fonts.semibold }]}>
+                {a.label}
+              </Text>
             </Pressable>
           );
         })}
       </View>
 
-      <View style={styles.shareRow}>
+      <View style={[styles.shareRow, { borderTopColor: wellBg }]}>
         <View style={styles.shareText}>
-          <Text style={[styles.shareTitle, { color: tokens.textPrimary }]}>Share with friends</Text>
-          <Text style={[styles.hint, { color: tokens.highlight }]}>
-            {sharing ? 'Friends see your mood and activity, end-to-end encrypted.' : 'Friends will not see your mood or activity.'}
+          <Text style={[styles.shareTitle, { color: tokens.textPrimary, fontFamily: fonts.bold }]}>
+            Share with friends
+          </Text>
+          <Text style={[styles.hint, { color: tokens.highlight, fontFamily: fonts.medium }]}>
+            {sharing
+              ? 'Friends see your mood and activity, end-to-end encrypted.'
+              : 'Friends will not see your mood or activity.'}
           </Text>
         </View>
-        <Switch value={sharing} onValueChange={onSharingChange} accessibilityLabel="Share presence with friends" />
+
+        {/* Theme-matched pill toggle (replaces default blue system Switch) */}
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel="Share presence with friends"
+          accessibilityState={{ checked: sharing }}
+          onPress={() => onSharingChange(!sharing)}
+          style={[
+            styles.toggleTrack,
+            {
+              backgroundColor: sharing ? tokens.action : wellBg,
+              borderColor: sharing ? tokens.action : tokens.borderMuted,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.toggleThumb,
+              {
+                backgroundColor: tokens.textPrimary,
+                alignSelf: sharing ? 'flex-end' : 'flex-start',
+              },
+            ]}
+          />
+        </Pressable>
       </View>
 
       <View style={styles.footer}>
-        <Text style={[styles.hint, { color: tokens.highlight }]}>
+        <Text style={[styles.hint, { color: tokens.highlight, fontFamily: fonts.medium }]}>
           Resets on its own after a few hours.
         </Text>
         <Pressable onPress={onReset} accessibilityLabel="Reset mood and activity" hitSlop={8}>
-          <Text style={[styles.reset, { color: tokens.action }]}>Reset</Text>
+          <Text style={[styles.reset, { color: tokens.action, fontFamily: fonts.bold }]}>Reset</Text>
         </Pressable>
       </View>
     </Animated.View>
@@ -135,13 +209,22 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
-    borderWidth: 1,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 8,
   },
-  launcherEmoji: { fontSize: 26 },
-  launcherSub: { position: 'absolute', right: -2, bottom: -2, fontSize: 16 },
+  launcherSubBadge: {
+    position: 'absolute',
+    right: -3,
+    bottom: -3,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   panel: {
     position: 'absolute',
     left: 16,
@@ -155,23 +238,42 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontSize: 20 },
   close: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  section: { fontSize: 10.5, letterSpacing: 1.4, fontWeight: '700', marginTop: 4 },
+  section: { fontSize: 10.5, letterSpacing: 1.4, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    gap: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: 16,
     borderWidth: 1,
   },
-  chipEmoji: { fontSize: 16 },
-  chipLabel: { fontSize: 13, fontWeight: '600' },
-  shareRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
+  chipLabel: { fontSize: 13 },
+  shareRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 8,
+    paddingTop: 10,
+    borderTopWidth: 1,
+  },
   shareText: { flex: 1 },
-  shareTitle: { fontSize: 14, fontWeight: '700' },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
+  shareTitle: { fontSize: 14 },
+  toggleTrack: {
+    width: 50,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    padding: 3,
+    justifyContent: 'center',
+  },
+  toggleThumb: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+  },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   hint: { fontSize: 11.5 },
-  reset: { fontSize: 13, fontWeight: '700' },
+  reset: { fontSize: 13 },
 });

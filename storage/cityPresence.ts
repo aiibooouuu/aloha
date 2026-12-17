@@ -69,13 +69,19 @@ await AsyncStorage.removeItem(PRESENCE_KEY);
 
 /* ------------------------------- sharing flag ---------------------------- */
 
-/** Whether presence may be published to friends. Defaults to true. The publisher enforces it. */
+/**
+ * Whether presence may be published to friends.
+ * Defaults to true only when no preference has ever been saved.
+ * Storage failures are propagated so callers can fail closed.
+ */
 export async function loadPresenceSharing(): Promise<boolean> {
-try {
-    return (await AsyncStorage.getItem(SHARING_KEY)) !== 'false';
-} catch {
-    return true;
-}
+  const value = await AsyncStorage.getItem(SHARING_KEY);
+
+  if (value === null) return true;
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+
+  throw new Error('Invalid saved presence-sharing preference.');
 }
 
 export async function savePresenceSharing(enabled: boolean): Promise<void> {

@@ -11,12 +11,21 @@ export type CityBuildingKind =
   | 'music'
   | 'garden'
   | 'square'
-  | 'apartment';
+  | 'apartment'
+  | 'cafe'
+  | 'library'
+  | 'market'
+  | 'transit'
+  | 'playground'
+  | 'civic'
+  | 'shop'
+  | 'landmark';
 
 export type CityBuilding = {
   id: string;
   name: string;
   subtitle: string;
+  description?: string;
   kind: CityBuildingKind;
   position: GridPoint;
   width: number;

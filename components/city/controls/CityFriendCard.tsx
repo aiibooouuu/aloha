@@ -7,6 +7,7 @@ import { useTheme } from '@/contexts/theme-context';
 
 import type { CityGesture, CityResident } from '../CityTypes';
 import { getActivity, getMood } from '../data/cityActivities';
+import { MoodBlobatar, PixelActivityIcon } from './CityPresenceIcons';
 
 type Props = {
   resident: CityResident;
@@ -40,7 +41,7 @@ export default function CityFriendCard({ resident, bottomOffset, onClose, onGest
     <Animated.View
       entering={FadeInDown.duration(180)}
       exiting={FadeOutDown.duration(140)}
-      style={[styles.card, { bottom: bottomOffset, backgroundColor: tokens.surface }]}
+      style={[styles.card, { bottom: bottomOffset, backgroundColor: tokens.surface, borderColor: tokens.borderMuted }]}
     >
       <View style={styles.header}>
         <View style={styles.avatar}>
@@ -69,13 +70,15 @@ export default function CityFriendCard({ resident, bottomOffset, onClose, onGest
 
       <View style={styles.chips}>
         {mood && (
-          <View style={styles.chip}>
-            <Text style={styles.chipText}>{mood.emoji} {mood.label}</Text>
+          <View style={[styles.chip, { backgroundColor: 'rgba(242,166,90,0.18)' }]}>
+            <MoodBlobatar mood={mood} size={18} />
+            <Text style={[styles.chipText, { color: tokens.action }]}>{mood.label}</Text>
           </View>
         )}
         {activity && (
-          <View style={styles.chip}>
-            <Text style={styles.chipText}>{activity.emoji} {activity.label}</Text>
+          <View style={[styles.chip, { backgroundColor: 'rgba(242,166,90,0.18)' }]}>
+            <PixelActivityIcon id={activity.id} size={14} color={tokens.action} />
+            <Text style={[styles.chipText, { color: tokens.action }]}>{activity.label}</Text>
           </View>
         )}
         {!mood && !activity && (
@@ -83,7 +86,10 @@ export default function CityFriendCard({ resident, bottomOffset, onClose, onGest
         )}
       </View>
 
-      <Text style={[styles.secondary, { color: tokens.textPrimary }]}>🏘️ {home}</Text>
+      <View style={styles.homeRow}>
+        <PixelActivityIcon id={resident.isCurrentUser ? 'home' : 'apartment'} size={14} color={tokens.borderMuted} />
+        <Text style={[styles.secondary, { color: tokens.textPrimary }]}>{home}</Text>
+      </View>
 
       {!resident.isCurrentUser && (
         <View style={styles.gestures}>
@@ -96,7 +102,7 @@ export default function CityFriendCard({ resident, bottomOffset, onClose, onGest
               style={[styles.gesture, !canGesture && styles.gestureDisabled]}
             >
               <Text style={styles.gestureEmoji}>{g.emoji}</Text>
-              <Text style={styles.gestureLabel}>{g.label}</Text>
+              <Text style={[styles.gestureLabel, { color: tokens.action }]}>{g.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -114,6 +120,7 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     borderRadius: 24,
+    borderWidth: 1,
     padding: 16,
     gap: 10,
     elevation: 10,
@@ -124,17 +131,20 @@ const styles = StyleSheet.create({
   name: { fontSize: 18, fontWeight: '700' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   statusDot: { width: 9, height: 9, borderRadius: 5 },
-  secondary: { fontSize: 13, opacity: 0.7 },
+  secondary: { fontSize: 13, opacity: 0.72 },
   close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   closeText: { fontSize: 18, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
-    backgroundColor: 'rgba(242,166,90,0.22)',
   },
-  chipText: { fontSize: 13, fontWeight: '600', color: '#F2A65A' },
+  chipText: { fontSize: 13, fontWeight: '600' },
+  homeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   gestures: { flexDirection: 'row', gap: 10, marginTop: 2 },
   gesture: {
     flex: 1,
@@ -145,6 +155,6 @@ const styles = StyleSheet.create({
   },
   gestureDisabled: { opacity: 0.4 },
   gestureEmoji: { fontSize: 22 },
-  gestureLabel: { fontSize: 11, fontWeight: '700', color: '#F2A65A', marginTop: 2 },
+  gestureLabel: { fontSize: 11, fontWeight: '700', marginTop: 2 },
   hint: { fontSize: 11, opacity: 0.5, textAlign: 'center' },
 });

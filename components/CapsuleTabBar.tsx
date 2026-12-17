@@ -13,7 +13,6 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { BlurView } from 'expo-blur';
 
 import {
   BookOpen,
@@ -22,7 +21,7 @@ import {
   Map,
   Plus,
   Settings,
-  Users
+  Users,
 } from 'lucide-react-native';
 
 import { useTheme } from '@/contexts/theme-context';
@@ -32,7 +31,7 @@ import { getUnreadSendCount } from '@/storage/inbox';
 import { useRouter } from 'expo-router';
 
 const TAB_ITEMS = [
-  { route: 'index', label: 'Home', icon: House }, 
+  { route: 'index', label: 'Home', icon: House },
   { route: 'friends', label: 'City', icon: Map },
   { route: 'plan', label: 'Calendar', icon: CalendarDays },
   { route: 'settings', label: 'Settings', icon: Settings },
@@ -72,7 +71,7 @@ export default function CapsuleTabBar({
   descriptors,
   navigation,
 }: BottomTabBarProps) {
-  const { mode, tokens } = useTheme();
+  const { tokens } = useTheme();
   const router = useRouter();
   const { unreadSendVersion } = useNotifications();
 
@@ -148,14 +147,11 @@ export default function CapsuleTabBar({
       ? String(totalUnreadSends)
       : null;
 
-  // Use correct native blur tint based on light/dark mode
-  const blurTint = mode === 'light' ? 'light' : 'dark';
-
   return (
     <View pointerEvents="box-none" style={styles.wrapper}>
       <View style={styles.navigationRow}>
-        {/* Glassmorphism Navigation Capsule with Theme-Aware Blur */}
-        <BlurView intensity={mode === 'light' ? 70 : 50} tint={blurTint} style={styles.capsule}>
+        {/* Clean solid theme capsule — removes Android BlurView grey overlay */}
+        <View style={styles.capsule}>
           {TAB_ITEMS.map((item) => {
             const routeIndex = state.routes.findIndex(
               (route) => route.name === item.route,
@@ -209,7 +205,7 @@ export default function CapsuleTabBar({
                   <item.icon
                     size={20}
                     strokeWidth={focused ? 2.4 : 1.8}
-                    color={focused ? tokens.textPrimary : tokens.textPrimary}
+                    color={tokens.textPrimary}
                     style={{ opacity: focused ? 1 : 0.65 }}
                   />
 
@@ -231,10 +227,10 @@ export default function CapsuleTabBar({
               </Pressable>
             );
           })}
-        </BlurView>
+        </View>
 
-        {/* Glassmorphism Floating Add Button */}
-        <BlurView intensity={70} tint={blurTint} style={styles.addButtonContainer}>
+        {/* Clean floating Add button */}
+        <View style={styles.addButtonContainer}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={isMenuOpen ? 'Close add menu' : 'Add'}
@@ -250,10 +246,10 @@ export default function CapsuleTabBar({
               <Plus size={26} strokeWidth={2.4} color={tokens.textPrimary} />
             </Animated.View>
           </Pressable>
-        </BlurView>
+        </View>
       </View>
 
-      {/* Glassmorphism Popover Menu with Theme-Aware Blur */}
+      {/* Popover menu */}
       <Modal
         visible={isMenuOpen}
         transparent
@@ -265,7 +261,7 @@ export default function CapsuleTabBar({
             onPress={(event) => event.stopPropagation()}
             style={styles.menuAnchor}
           >
-            <BlurView intensity={80} tint={blurTint} style={styles.menuPanelOuter}>
+            <View style={styles.menuPanelOuter}>
               <Animated.View style={[styles.menuPanel, panelStyle]}>
                 {ADD_MENU_ITEMS.map((menuItem, index) => (
                   <React.Fragment key={menuItem.id}>
@@ -300,7 +296,7 @@ export default function CapsuleTabBar({
                   </React.Fragment>
                 ))}
               </Animated.View>
-            </BlurView>
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -327,8 +323,8 @@ function createStyles(t: ThemeTokens) {
       flex: 1,
       height: 70,
       borderRadius: 35,
+      overflow: 'hidden',
       backgroundColor: t.surface,
-      opacity: 0.95,
       borderWidth: 1.5,
       borderColor: t.borderMuted,
       borderTopColor: t.highlight,
@@ -338,10 +334,10 @@ function createStyles(t: ThemeTokens) {
       paddingHorizontal: 6,
 
       shadowColor: '#000',
-      shadowOpacity: 0.35,
-      shadowRadius: 20,
+      shadowOpacity: 0.25,
+      shadowRadius: 18,
       shadowOffset: { width: 0, height: 8 },
-      elevation: 12,
+      elevation: 10,
     },
 
     item: {
@@ -361,7 +357,7 @@ function createStyles(t: ThemeTokens) {
     },
 
     itemPressed: {
-      opacity: 0.7,
+      opacity: 0.72,
     },
 
     iconContainer: {
@@ -417,13 +413,10 @@ function createStyles(t: ThemeTokens) {
       borderTopColor: t.highlight,
 
       shadowColor: '#000',
-      shadowOpacity: 0.35,
-      shadowRadius: 22,
-      shadowOffset: {
-        width: 0,
-        height: 8,
-      },
-      elevation: 12,
+      shadowOpacity: 0.25,
+      shadowRadius: 18,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 10,
     },
 
     addButton: {
@@ -459,13 +452,10 @@ function createStyles(t: ThemeTokens) {
       borderTopColor: t.highlight,
 
       shadowColor: '#000',
-      shadowOpacity: 0.4,
-      shadowRadius: 26,
-      shadowOffset: {
-        width: 0,
-        height: 12,
-      },
-      elevation: 16,
+      shadowOpacity: 0.3,
+      shadowRadius: 22,
+      shadowOffset: { width: 0, height: 10 },
+      elevation: 14,
     },
 
     menuPanel: {

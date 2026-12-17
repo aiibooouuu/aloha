@@ -37,6 +37,9 @@ import { getDeviceIdentityV3 } from '@/crypto/deviceIdentityV3';
 import { NETWORK_CONFIG } from '@/constants/network';
 import { getUserProfile } from '@/storage/profile';
 
+import { authenticateDevice, getCurrentSession } from '@/services/authService';
+import { clearAuthSession } from '@/storage/session';
+
 let transport: AlohaFriendRequestTransport | null = null;
 let initializedPeerId: string | null = null;
 
@@ -97,6 +100,54 @@ function requestMatchesSignedPayload(request: FriendRequest): boolean {
     request.ed25519PublicKey === p.ed25519PublicKey &&
     request.name === p.senderName
   );
+}
+
+async function syncAcceptedFriendship(
+    signedRequest: NonNullable<FriendRequest['signedRequestV3']>,
+    signedAcceptance: NonNullable<FriendRequestAccepted['signedAcceptanceV3']>,
+): Promise<void> {
+    const attempt = async (token: string) => {
+        return fetch(`${NETWORK_CONFIG.apiUrl}/friends/sync-accepted`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+                signedRequest,
+                signedAcceptance,
+            }),
+        });
+    };
+
+    try {
+        const session = await getCurrentSession();
+        let response = await attempt(
+            session?.token ?? (await authenticateDevice()).token,
+        );
+
+        if (response.status === 401) {
+            await clearAuthSession();
+            response = await attempt((await authenticateDevice()).token);
+        }
+
+        if (!response.ok) {
+            const data = await response.json().catch(() => null);
+            throw new Error(
+                `Friendship sync failed (${response.status}): ${
+                    data && typeof data === 'object' && 'error' in data
+                        ? String(data.error)
+                        : 'Unknown server error'
+                }`,
+            );
+        }
+
+        console.info('[Aloha] Accepted friendship synced with server.');
+    } catch (error) {
+        // Local friendship and relay acceptance remain intact.
+        // The sync can be retried when the acceptance is processed again.
+        console.error('[Aloha] Backend friendship sync failed:', error);
+    }
 }
 
 async function saveAcceptedFriend(
@@ -324,6 +375,10 @@ export async function acceptFriendRequest(
   const p = signedAcceptanceV3.payload;
   const now = p.acceptedAt;
 
+  await syncAcceptedFriendship(
+      request.signedRequestV3,
+      signedAcceptanceV3,
+  );
   const acceptance: FriendRequestAccepted = {
     requestId: p.requestId,
     accepterPeerId: p.accepterPeerId,
@@ -410,7 +465,10 @@ async function handleFriendRequestAccepted(
   if (!signedAcceptance) {
     throw new Error('Acceptance is missing its signed V3 payload.');
   }
-
+    await syncAcceptedFriendship(
+        originalRequest.signedRequestV3,
+        signedAcceptance,
+    );
   if (
     !verifyFriendAcceptanceV3(
       signedAcceptance,

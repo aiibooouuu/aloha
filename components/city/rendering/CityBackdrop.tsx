@@ -1,11 +1,11 @@
-import React, { memo, useMemo } from 'react';
+import React, { memo } from 'react';
 import {
   Circle,
   Group,
   LinearGradient,
   Path,
   RadialGradient,
-  Rect,
+  Skia,
   vec,
 } from '@shopify/react-native-skia';
 import type { SkPath } from '@shopify/react-native-skia';
@@ -32,33 +32,25 @@ const MTN: Record<
 
 type Range = { left: SkPath; right: SkPath; snow: SkPath; body: SkPath };
 
-function buildStaticRange(
-  width: number,
-  baseY: number,
-  seed: number,
-  minH: number,
-  maxH: number,
-  step: number,
-): Range {
+function buildRange(seed: number, base: number, minH: number, maxH: number, step: number): Range {
   const left = mkPath();
   const right = mkPath();
   const snow = mkPath();
   const body = mkPath();
   addPoly(body, [
-    { x: -40, y: baseY },
-    { x: width + 40, y: baseY },
-    { x: width + 40, y: baseY + 260 },
-    { x: -40, y: baseY + 260 },
+    { x: -2100, y: base },
+    { x: 2300, y: base },
+    { x: 2300, y: base + 1000 },
+    { x: -2100, y: base + 1000 },
   ]);
-
-  let x = -step * 0.4;
+  let x = -2000;
   let i = 0;
-  while (x < width + step) {
+  while (x < 2200) {
     const h = minH + rnd(seed + i * 3.1) * (maxH - minH);
-    const w = step * (0.72 + rnd(seed + i * 5.3) * 0.48);
-    const py = baseY - h;
-    addPoly(left, [{ x: x - w, y: baseY }, { x, y: py }, { x, y: baseY }]);
-    addPoly(right, [{ x, y: py }, { x: x + w, y: baseY }, { x, y: baseY }]);
+    const w = step * (0.7 + rnd(seed + i * 5.3) * 0.5);
+    const py = base - h;
+    addPoly(left, [{ x: x - w, y: base }, { x, y: py }, { x, y: base }]);
+    addPoly(right, [{ x, y: py }, { x: x + w, y: base }, { x, y: base }]);
     const f = 0.3;
     addPoly(snow, [
       { x, y: py },
@@ -68,82 +60,102 @@ function buildStaticRange(
       { x: x - w * f * 0.5, y: py + h * f * 0.72 },
       { x: x - w * f, y: py + h * f },
     ]);
-    x += step * (0.72 + rnd(seed + i * 7.7) * 0.45);
+    x += step * (0.75 + rnd(seed + i * 7.7) * 0.5);
     i++;
   }
   return { left, right, snow, body };
 }
 
+type Geo = {
+  far: Range;
+  mid: Range;
+  hills: SkPath;
+  treeline: SkPath;
+  cloudBody: SkPath;
+  cloudShadow: SkPath;
+  stars: SkPath;
+  starsBright: SkPath;
+  birds: SkPath;
+};
+
+let cache: Geo | null = null;
+
+function getGeo(): Geo {
+  if (cache) return cache;
+  const treeline = mkPath();
+  for (let x = -2000, i = 0; x < 2200; x += 20, i++) {
+    const h = 34 + rnd(i * 2.3) * 36;
+    const y = 470 + rnd(i * 9.1) * 16;
+    addPoly(treeline, [{ x: x - 12, y }, { x, y: y - h }, { x: x + 12, y }]);
+  }
+
+  const cloudBody = mkPath();
+  const cloudShadow = mkPath();
+  const clouds: [number, number, number][] = [
+    [-700, -330, 1.1],
+    [-100, -470, 0.9],
+    [650, -380, 1.3],
+    [1300, -250, 1.0],
+    [1750, -430, 0.8],
+    [-1250, -200, 0.9],
+  ];
+  clouds.forEach(([cx, cy, s]) => {
+    const parts: [number, number, number][] = [
+      [-0.6, 0, 0.55],
+      [-0.1, -0.35, 0.7],
+      [0.5, -0.1, 0.6],
+      [0.95, 0.1, 0.45],
+    ];
+    parts.forEach(([dx, dy, r]) => {
+      cloudBody.addCircle(cx + dx * 60 * s, cy + dy * 60 * s, r * 60 * s);
+      cloudShadow.addCircle(cx + dx * 60 * s, cy + dy * 60 * s + 9, r * 60 * s);
+    });
+    addOval(cloudBody, cx + 20 * s, cy + 22 * s, 82 * s, 20 * s);
+    addOval(cloudShadow, cx + 20 * s, cy + 30 * s, 82 * s, 20 * s);
+  });
+
+  const stars = mkPath();
+  const starsBright = mkPath();
+  for (let i = 0; i < 85; i++) {
+    const sx = -1700 + rnd(i * 1.7) * 3800;
+    const sy = -640 + rnd(i * 4.9) * 760;
+    const sr = 1 + rnd(i * 8.8) * 1.8;
+    (i % 5 === 0 ? starsBright : stars).addCircle(sx, sy, sr);
+  }
+
+  const birds = mkPath();
+  for (let i = 0; i < 6; i++) {
+    const bx = -450 + rnd(i * 3.3) * 1650;
+    const by = -250 + rnd(i * 6.1) * 200;
+    birds.moveTo(bx - 11, by);
+    birds.quadTo(bx - 5, by - 8, bx, by);
+    birds.quadTo(bx + 5, by - 8, bx + 11, by);
+  }
+
+  cache = {
+    far: buildRange(11, 290, 300, 560, 330),
+    mid: buildRange(47, 390, 150, 300, 270),
+    hills:
+      Skia.Path.MakeFromSVGString(
+        'M -2000 500 Q -1500 190 -950 450 Q -400 190 150 440 Q 650 200 1150 440 Q 1700 220 2300 480 L 2300 900 L -2000 900 Z',
+      ) ?? mkPath(),
+    treeline,
+    cloudBody,
+    cloudShadow,
+    stars,
+    starsBright,
+    birds,
+  };
+  return cache;
+}
+
 type Props = {
   season: CitySeason;
   timeOfDay: CityTimeOfDay;
-  width: number;
-  height: number;
 };
 
-/**
- * Static screen-space sky, sun/moon, clouds, and layered mountain horizon.
- * Stays anchored at the top of the viewport while the Township-style city world pans/zooms below.
- */
-function CityBackdrop({ season, timeOfDay, width, height }: Props) {
-  const horizonY = Math.round(height * 0.34);
-
-  const geo = useMemo(() => {
-    const w = Math.max(width, 320);
-    const far = buildStaticRange(w, horizonY - 6, 11, 58, 118, 92);
-    const mid = buildStaticRange(w, horizonY + 14, 47, 32, 68, 76);
-
-    const treeline = mkPath();
-    for (let x = -12, i = 0; x < w + 16; x += 11, i++) {
-      const h = 11 + rnd(i * 2.3) * 14;
-      const y = horizonY + 18 + rnd(i * 9.1) * 5;
-      addPoly(treeline, [{ x: x - 6, y }, { x, y: y - h }, { x: x + 6, y }]);
-    }
-
-    const cloudBody = mkPath();
-    const cloudShadow = mkPath();
-    const clouds: [number, number, number][] = [
-      [w * 0.14, horizonY * 0.48, 0.72],
-      [w * 0.46, horizonY * 0.3, 0.65],
-      [w * 0.76, horizonY * 0.44, 0.82],
-      [w * 0.92, horizonY * 0.62, 0.55],
-    ];
-    clouds.forEach(([cx, cy, s]) => {
-      const parts: [number, number, number][] = [
-        [-0.55, 0, 0.48],
-        [-0.08, -0.32, 0.62],
-        [0.45, -0.08, 0.52],
-        [0.88, 0.08, 0.38],
-      ];
-      parts.forEach(([dx, dy, r]) => {
-        cloudBody.addCircle(cx + dx * 28 * s, cy + dy * 28 * s, r * 28 * s);
-        cloudShadow.addCircle(cx + dx * 28 * s, cy + dy * 28 * s + 4, r * 28 * s);
-      });
-      addOval(cloudBody, cx + 10 * s, cy + 10 * s, 36 * s, 9 * s);
-      addOval(cloudShadow, cx + 10 * s, cy + 14 * s, 36 * s, 9 * s);
-    });
-
-    const stars = mkPath();
-    const starsBright = mkPath();
-    for (let i = 0; i < 60; i++) {
-      const sx = rnd(i * 1.7) * w;
-      const sy = rnd(i * 4.9) * (horizonY - 24);
-      const sr = 0.8 + rnd(i * 8.8) * 1.3;
-      (i % 5 === 0 ? starsBright : stars).addCircle(sx, sy, sr);
-    }
-
-    const birds = mkPath();
-    for (let i = 0; i < 4; i++) {
-      const bx = w * (0.2 + rnd(i * 3.3) * 0.6);
-      const by = horizonY * (0.35 + rnd(i * 6.1) * 0.3);
-      birds.moveTo(bx - 6, by);
-      birds.quadTo(bx - 3, by - 4.5, bx, by);
-      birds.quadTo(bx + 3, by - 4.5, bx + 6, by);
-    }
-
-    return { far, mid, treeline, cloudBody, cloudShadow, stars, starsBright, birds };
-  }, [width, horizonY]);
-
+function CityBackdrop({ season, timeOfDay }: Props) {
+  const geo = getGeo();
   const m = MTN[season];
   const palette = CITY_PALETTES[season];
   const night = timeOfDay === 'night';
@@ -170,7 +182,13 @@ function CityBackdrop({ season, timeOfDay, width, height }: Props) {
       ? 'rgba(136,78,44,0.52)'
       : season === 'winter'
         ? 'rgba(128,150,152,0.52)'
-        : 'rgba(46,86,58,0.52)';
+        : 'rgba(46,86,58,0.55)';
+  const treelineBottom =
+    season === 'autumn'
+      ? 'rgba(136,78,44,0.14)'
+      : season === 'winter'
+        ? 'rgba(128,150,152,0.14)'
+        : 'rgba(46,86,58,0.15)';
 
   return (
     <Group>
@@ -179,44 +197,45 @@ function CityBackdrop({ season, timeOfDay, width, height }: Props) {
         <>
           <Path path={geo.stars} color="#FFFFFF" opacity={0.72} />
           <Path path={geo.starsBright} color="#FFF4D1" opacity={0.95} />
-          <Circle cx={width * 0.78} cy={horizonY * 0.38} r={74}>
+          <Circle cx={520} cy={-300} r={175}>
             <RadialGradient
-              c={vec(width * 0.78, horizonY * 0.38)}
-              r={74}
-              colors={['rgba(190,205,255,0.34)', 'rgba(190,205,255,0)']}
+              c={vec(520, -300)}
+              r={175}
+              colors={['rgba(190,205,255,0.36)', 'rgba(190,205,255,0)']}
             />
           </Circle>
-          <Circle cx={width * 0.78} cy={horizonY * 0.38} r={18} color="#F4F1E1" />
-          <Circle cx={width * 0.78 - 5} cy={horizonY * 0.38 - 4} r={3.5} color="#DCD8C6" opacity={0.7} />
+          <Circle cx={520} cy={-300} r={36} color="#F4F1E1" />
+          <Circle cx={508} cy={-310} r={7} color="#DCD8C6" opacity={0.7} />
+          <Circle cx={532} cy={-288} r={5} color="#DCD8C6" opacity={0.7} />
         </>
       ) : sunset ? (
         <>
-          <Circle cx={width * 0.24} cy={horizonY * 0.76} r={115}>
+          <Circle cx={-650} cy={40} r={290}>
             <RadialGradient
-              c={vec(width * 0.24, horizonY * 0.76)}
-              r={115}
+              c={vec(-650, 40)}
+              r={290}
               colors={['rgba(255,170,90,0.72)', 'rgba(255,170,90,0)']}
             />
           </Circle>
-          <Circle cx={width * 0.24} cy={horizonY * 0.76} r={28} color="#FFB26B" />
+          <Circle cx={-650} cy={40} r={64} color="#FFB26B" />
         </>
       ) : (
         <>
-          <Circle cx={width * 0.62} cy={horizonY * 0.38} r={96}>
+          <Circle cx={180} cy={-250} r={230}>
             <RadialGradient
-              c={vec(width * 0.62, horizonY * 0.38)}
-              r={96}
+              c={vec(180, -250)}
+              r={230}
               colors={[
                 monsoon ? 'rgba(235,242,245,0.45)' : 'rgba(255,244,200,0.72)',
                 'rgba(255,244,200,0)',
               ]}
             />
           </Circle>
-          <Circle cx={width * 0.62} cy={horizonY * 0.38} r={23} color={monsoon ? '#ECF1F3' : '#FFF4C8'} />
+          <Circle cx={180} cy={-250} r={52} color={monsoon ? '#ECF1F3' : '#FFF4C8'} />
         </>
       )}
 
-      {/* Static clouds */}
+      {/* Clouds */}
       <Path path={geo.cloudShadow} color={cloudShadow} opacity={night ? 0.5 : monsoon ? 0.85 : 0.7} />
       <Path path={geo.cloudBody} color={cloudColor} opacity={night ? 0.6 : monsoon ? 0.94 : 0.92} />
 
@@ -227,9 +246,9 @@ function CityBackdrop({ season, timeOfDay, width, height }: Props) {
       <Path path={geo.far.snow} color={m.snow} opacity={m.snowOpacity} />
       <Path path={geo.far.body} opacity={monsoon ? 0.45 : 0.35}>
         <LinearGradient
-          start={vec(0, horizonY - 80)}
-          end={vec(0, horizonY + 10)}
-          colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.52)']}
+          start={vec(0, 120)}
+          end={vec(0, 300)}
+          colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)']}
         />
       </Path>
 
@@ -239,28 +258,29 @@ function CityBackdrop({ season, timeOfDay, width, height }: Props) {
       <Path path={geo.mid.right} color={m.mid[1]} />
       <Path path={geo.mid.snow} color={m.snow} opacity={m.snowOpacity * 0.55} />
 
-      {/* Daytime birds */}
+      {/* Daytime birds (hidden in monsoon rain) */}
       {timeOfDay === 'day' && !monsoon && (
         <Path
           path={geo.birds}
           color="#3D4A56"
           style="stroke"
-          strokeWidth={1.5}
+          strokeWidth={2}
           strokeCap="round"
-          opacity={0.65}
+          opacity={0.68}
         />
       )}
 
-      {/* Horizon meadow ground base below the static mountains */}
-      <Rect x={0} y={horizonY + 14} width={width} height={height - horizonY} color={palette.grassDark} />
-      <Rect x={0} y={horizonY + 14} width={width} height={56}>
+      {/* Rolling hills & forest line */}
+      <Path path={geo.hills}>
         <LinearGradient
-          start={vec(0, horizonY + 14)}
-          end={vec(0, horizonY + 70)}
-          colors={[shade(m.mid[1], 0.96), palette.grassDark]}
+          start={vec(0, 180)}
+          end={vec(0, 900)}
+          colors={[shade(m.mid[1], 0.95), palette.grassDark]}
         />
-      </Rect>
-      <Path path={geo.treeline} color={treelineTop} />
+      </Path>
+      <Path path={geo.treeline}>
+        <LinearGradient start={vec(0, 430)} end={vec(0, 520)} colors={[treelineTop, treelineBottom]} />
+      </Path>
     </Group>
   );
 }

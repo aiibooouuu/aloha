@@ -15,6 +15,9 @@ import {
     removeFriend,
 } from './service.js';
 
+import {
+    syncAcceptedFriendship,
+} from './service.js';
 const friendRequestSchema = z.object({
     recipientId: z.string().regex(/^aloha_[0-9a-fA-F]{32}$/),
 });
@@ -32,6 +35,64 @@ const friendRoutes: FastifyPluginAsync = async (app) => {
     // All friend endpoints require authentication
 
     app.addHook('preHandler', authenticate);
+
+    app.post('/sync-accepted', async (request, reply) => {
+        const bodySchema = z.object({
+            signedRequest: z.unknown(),
+            signedAcceptance: z.unknown(),
+        });
+
+        const parsed = bodySchema.safeParse(request.body);
+
+        if (!parsed.success) {
+            return reply.code(400).send({
+                error: 'Invalid friendship proof',
+            });
+        }
+
+        try {
+            await syncAcceptedFriendship(
+                request.userId!,
+                parsed.data.signedRequest as Parameters<
+                    typeof syncAcceptedFriendship
+                >[1],
+                parsed.data.signedAcceptance as Parameters<
+                    typeof syncAcceptedFriendship
+                >[2],
+            );
+
+            return reply.code(200).send({
+                status: 'friendship_synced',
+            });
+        } catch (error) {
+            const message = error instanceof Error
+                ? error.message
+                : 'Friendship sync failed';
+
+            const clientErrors = new Set([
+                'Missing signed friendship proof',
+                'Invalid friendship proof',
+                'Invalid friendship timestamps',
+                'Authenticated device is not part of this friendship',
+                'One or both devices are not registered',
+                'Friendship identity does not match registered keys',
+                'Friendship signature verification failed',
+            ]);
+
+            if (clientErrors.has(message)) {
+                return reply.code(403).send({
+                    error: message,
+                });
+            }
+
+            request.log.error(error, 'Could not sync accepted friendship');
+
+            return reply.code(500).send({
+                error: 'Could not sync accepted friendship',
+            });
+        }
+    });
+
 
     // 1. Send a friend request
 
