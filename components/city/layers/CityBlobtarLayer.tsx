@@ -1,4 +1,3 @@
-
 import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -11,6 +10,7 @@ import BlobatarAvatar from '@/components/BlobatarAvatar';
 
 import { gridToWorld } from '../CityCoordinates';
 import type { CityResident } from '../CityTypes';
+import { getMood } from '../data/cityActivities';
 import { useCityCameraContext } from '../hooks/useCityCamera';
 import { getBaseView } from '../CityViewport';
 
@@ -18,15 +18,6 @@ const AVATAR = 26;
 const RING = 3;
 const MARKER = AVATAR + RING * 2;
 
-const MOOD_EMOJI: Record<string, string> = {
-  happy: '😊',
-  calm: '😌',
-  focused: '🎯',
-  excited: '🤩',
-  tired: '😴',
-  sad: '😔',
-  away: '🌙',
-};
 
 type MarkerProps = {
   resident: CityResident;
@@ -34,32 +25,22 @@ type MarkerProps = {
   onPress?: (resident: CityResident) => void;
 };
 
-const Marker = memo(function Marker({
-  resident,
-  selected,
-  onPress,
-}: MarkerProps) {
+const Marker = memo(function Marker({ resident, selected, onPress }: MarkerProps) {
   const cam = useCityCameraContext();
-
   const view = useMemo(
     () => getBaseView(cam.size.width, cam.size.height),
     [cam.size.width, cam.size.height],
   );
-
-  const world = useMemo(
-    () => gridToWorld(resident.position),
-    [resident.position],
-  );
-
+  const world = useMemo(() => gridToWorld(resident.position), [resident.position]);
   const baseX = world.x * view.scale + view.tx;
   const baseY = world.y * view.scale + view.ty;
 
+  // Feet stay glued to the ground anchor; marker grows gently with zoom.
   const style = useAnimatedStyle(() => {
     const s = cam.scale.value;
     const k = Math.pow(s, 0.6);
     const sx = cam.tx.value + s * baseX;
     const sy = cam.ty.value + s * baseY;
-
     return {
       transform: [
         { translateX: sx - MARKER / 2 },
@@ -72,12 +53,7 @@ const Marker = memo(function Marker({
   const labelStyle = useAnimatedStyle(() => ({
     opacity: resident.isCurrentUser
       ? 1
-      : interpolate(
-          cam.scale.value,
-          [1.3, 1.8],
-          [0, 1],
-          Extrapolation.CLAMP,
-        ),
+      : interpolate(cam.scale.value, [1.3, 1.8], [0, 1], Extrapolation.CLAMP),
   }));
 
   const handlePress = () => {
@@ -85,15 +61,8 @@ const Marker = memo(function Marker({
     onPress?.(resident);
   };
 
-  const ringColor = selected
-    ? '#F2A65A'
-    : resident.isCurrentUser
-      ? '#7BC17E'
-      : '#FFFFFF';
-
-  const emoji = resident.mood
-    ? MOOD_EMOJI[resident.mood]
-    : undefined;
+  const ringColor = selected ? '#F2A65A' : resident.isCurrentUser ? '#7BC17E' : '#FFFFFF';
+  const emoji = getMood(resident.mood)?.emoji;
 
   return (
     <Animated.View style={[styles.marker, style]}>
@@ -103,36 +72,21 @@ const Marker = memo(function Marker({
         accessibilityLabel={`${resident.name}${resident.isCurrentUser ? ' (you)' : ''}`}
         style={[styles.ring, { borderColor: ringColor }]}
       >
-        <BlobatarAvatar
-          name={resident.avatarSeed}
-          size={AVATAR}
-          background
-        />
+        <BlobatarAvatar name={resident.avatarSeed} size={AVATAR} background />
       </Pressable>
 
       {!resident.isCurrentUser && (
         <View
-          style={[
-            styles.dot,
-            {
-              backgroundColor: resident.online
-                ? '#4CAF50'
-                : '#9AA0A6',
-            },
-          ]}
+          style={[styles.dot, { backgroundColor: resident.online ? '#4CAF50' : '#9AA0A6' }]}
         />
       )}
-
       {emoji && (
         <View style={styles.mood}>
           <Text style={styles.moodText}>{emoji}</Text>
         </View>
       )}
 
-      <Animated.View
-        style={[styles.label, labelStyle]}
-        pointerEvents="none"
-      >
+      <Animated.View style={[styles.label, labelStyle]} pointerEvents="none">
         <Text style={styles.labelText} numberOfLines={1}>
           {resident.isCurrentUser ? 'You' : resident.name}
         </Text>
@@ -145,49 +99,27 @@ type Props = {
   residents: CityResident[];
   selectedId?: string | null;
   onResidentPress?: (resident: CityResident) => void;
-  focusRequest?: {
-    id: string;
-    nonce: number;
-  } | null;
+  /** Ask the camera to centre on a resident (e.g. from the Friends panel). */
+  focusRequest?: { id: string; nonce: number } | null;
 };
 
-export default function CityBlobtarLayer({
-  residents,
-  selectedId,
-  onResidentPress,
-  focusRequest,
-}: Props) {
+/** Native overlay: Blobtars are real components, positioned from the camera each frame. */
+export default function CityBlobtarLayer({ residents, selectedId, onResidentPress, focusRequest }: Props) {
   const cam = useCityCameraContext();
-  const lastNonce = useRef<number | null>(null);
+  const lastNonce = useRef(0);
 
   useEffect(() => {
-    if (!focusRequest) return;
-
-    if (focusRequest.nonce === lastNonce.current) {
-      return;
-    }
-
-    const target = residents.find(
-      (resident) => resident.id === focusRequest.id,
-    );
-
+    if (!focusRequest || focusRequest.nonce === lastNonce.current) return;
+    const target = residents.find((r) => r.id === focusRequest.id);
     if (!target || cam.size.width === 0) return;
-
     lastNonce.current = focusRequest.nonce;
-
-    cam.centerOn(
-      gridToWorld(target.position),
-      Math.max(cam.scale.value, 1.8),
-    );
+    cam.centerOn(gridToWorld(target.position), Math.max(cam.scale.value, 1.8));
   }, [focusRequest, residents, cam]);
 
   const ordered = useMemo(
     () =>
       [...residents].sort(
-        (a, b) =>
-          a.position.col +
-          a.position.row -
-          (b.position.col + b.position.row),
+        (a, b) => a.position.col + a.position.row - (b.position.col + b.position.row),
       ),
     [residents],
   );
@@ -195,15 +127,12 @@ export default function CityBlobtarLayer({
   if (cam.size.width === 0) return null;
 
   return (
-    <View
-      style={StyleSheet.absoluteFill}
-      pointerEvents="box-none"
-    >
-      {ordered.map((resident) => (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {ordered.map((r) => (
         <Marker
-          key={resident.id}
-          resident={resident}
-          selected={resident.id === selectedId}
+          key={r.id}
+          resident={r}
+          selected={r.id === selectedId}
           onPress={onResidentPress}
         />
       ))}
@@ -252,9 +181,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     elevation: 5,
   },
-  moodText: {
-    fontSize: 11,
-  },
+  moodText: { fontSize: 11 },
   label: {
     position: 'absolute',
     top: MARKER + 2,

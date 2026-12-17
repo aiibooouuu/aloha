@@ -1,73 +1,20 @@
 
-/**
- * Aloha V3 Friend Request Service
- *
- * Creates and verifies authenticated V3 friend requests
- * and signed friend-request acceptances.
- *
- * Uses:
- * - X25519 public keys for key agreement.
- * - Ed25519 signatures for sender authentication.
- *
- * This module does NOT implement:
- * - Networking
- * - Friend persistence
- * - Pair-key storage
- * - UI
- */
+import type {
+  FriendInvite,
+  FriendRequestPayloadV3,
+  SignedFriendRequestV3,
+  FriendAcceptancePayloadV3,
+  SignedFriendAcceptanceV3,
+} from '@/types/friends';
 
 import { getDeviceIdentityV3 } from '@/crypto/deviceIdentityV3';
 import {
   signIdentityPayload,
   verifyIdentitySignature,
 } from '@/crypto/identitySigning';
-
 import { getRandomBytes } from '@/crypto/random';
+import { getDeviceIdentity } from '@/storage/identity';
 import { getUserProfile } from '@/storage/profile';
-
-// --------------------------------------------------
-// Friend request types
-// --------------------------------------------------
-
-export type FriendRequestPayloadV3 = {
-  version: 3;
-  requestId: string;
-  senderDeviceId: string;
-  recipientDeviceId: string;
-  senderName: string;
-  x25519PublicKey: string;
-  ed25519PublicKey: string;
-  createdAt: string;
-};
-
-export type SignedFriendRequestV3 = {
-  payload: FriendRequestPayloadV3;
-  signature: string;
-};
-
-// --------------------------------------------------
-// Friend acceptance types
-// --------------------------------------------------
-
-export type FriendAcceptancePayloadV3 = {
-  version: 3;
-  requestId: string;
-  requesterDeviceId: string;
-  accepterDeviceId: string;
-  accepterName: string;
-  x25519PublicKey: string;
-  ed25519PublicKey: string;
-  acceptedAt: string;
-};
-
-export type SignedFriendAcceptanceV3 = {
-  payload: FriendAcceptancePayloadV3;
-  signature: string;
-};
-
-// --------------------------------------------------
-// Helpers
-// --------------------------------------------------
 
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
@@ -75,31 +22,35 @@ function bytesToHex(bytes: Uint8Array): string {
     .join('');
 }
 
-function isValidDeviceId(
-  deviceId: string,
-  ed25519PublicKey: string,
-): boolean {
+function isValidDeviceId(deviceId: string, ed25519PublicKey: string): boolean {
+  return deviceId === `aloha_${ed25519PublicKey.slice(0, 32)}`;
+}
+
+function isValidPublicKey(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
+}
+
+function isValidSignature(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{128}$/i.test(value);
+}
+
+function isValidLegacyIdentity(peerId: string, publicKey: string): boolean {
   return (
-    deviceId === `aloha_${ed25519PublicKey.slice(0, 32)}`
+    typeof peerId === 'string' &&
+    peerId === `peer_${publicKey.slice(0, 32)}` &&
+    /^[0-9a-f]{66}$/i.test(publicKey)
   );
 }
 
-function isValidPublicKey(value: string): boolean {
-  return /^[0-9a-f]{64}$/i.test(value);
-}
-
-function isValidSignature(value: string): boolean {
-  return /^[0-9a-f]{128}$/i.test(value);
-}
-
-function serializeRequestPayload(
-  payload: FriendRequestPayloadV3,
-): string {
+function serializeRequestPayload(payload: FriendRequestPayloadV3): string {
   return JSON.stringify({
     version: payload.version,
     requestId: payload.requestId,
     senderDeviceId: payload.senderDeviceId,
     recipientDeviceId: payload.recipientDeviceId,
+    senderPeerId: payload.senderPeerId,
+    senderLegacyPublicKey: payload.senderLegacyPublicKey,
+    recipientPeerId: payload.recipientPeerId,
     senderName: payload.senderName,
     x25519PublicKey: payload.x25519PublicKey,
     ed25519PublicKey: payload.ed25519PublicKey,
@@ -115,6 +66,9 @@ function serializeAcceptancePayload(
     requestId: payload.requestId,
     requesterDeviceId: payload.requesterDeviceId,
     accepterDeviceId: payload.accepterDeviceId,
+    requesterPeerId: payload.requesterPeerId,
+    accepterPeerId: payload.accepterPeerId,
+    accepterLegacyPublicKey: payload.accepterLegacyPublicKey,
     accepterName: payload.accepterName,
     x25519PublicKey: payload.x25519PublicKey,
     ed25519PublicKey: payload.ed25519PublicKey,
@@ -122,28 +76,39 @@ function serializeAcceptancePayload(
   });
 }
 
-// --------------------------------------------------
-// Friend request creation
-// --------------------------------------------------
-
 export async function createFriendRequestV3(
-  recipientDeviceId: string,
+  invite: FriendInvite,
 ): Promise<SignedFriendRequestV3> {
+  if (!invite.deviceId || !invite.peerId || !invite.identityPublicKey) {
+    throw new Error('Invite is missing required identity information.');
+  }
+
   if (
-    !recipientDeviceId ||
-    recipientDeviceId.trim().length === 0
+    !invite.x25519PublicKey ||
+    !invite.ed25519PublicKey ||
+    !isValidPublicKey(invite.x25519PublicKey) ||
+    !isValidPublicKey(invite.ed25519PublicKey)
   ) {
-    throw new Error('Recipient device ID is required.');
+    throw new Error('Invite is missing valid V3 public keys.');
   }
 
-  const identity = await getDeviceIdentityV3();
-
-  if (!identity) {
-    throw new Error('V3 device identity has not been initialized.');
+  if (!isValidLegacyIdentity(invite.peerId, invite.identityPublicKey)) {
+    throw new Error('Invite contains an invalid legacy identity.');
   }
 
-  if (recipientDeviceId === identity.deviceId) {
+  const v3Identity = await getDeviceIdentityV3();
+  const legacyIdentity = await getDeviceIdentity();
+
+  if (!v3Identity || !legacyIdentity) {
+    throw new Error('Device identity has not been initialized.');
+  }
+
+  if (invite.deviceId === v3Identity.deviceId || invite.peerId === legacyIdentity.peerId) {
     throw new Error('Cannot send a friend request to yourself.');
+  }
+
+  if (!isValidLegacyIdentity(legacyIdentity.peerId, legacyIdentity.publicKey)) {
+    throw new Error('Local legacy identity is invalid.');
   }
 
   const profile = await getUserProfile();
@@ -151,77 +116,64 @@ export async function createFriendRequestV3(
   const payload: FriendRequestPayloadV3 = {
     version: 3,
     requestId: bytesToHex(getRandomBytes(16)),
-    senderDeviceId: identity.deviceId,
-    recipientDeviceId,
+    senderDeviceId: v3Identity.deviceId,
+    recipientDeviceId: invite.deviceId,
+    senderPeerId: legacyIdentity.peerId,
+    senderLegacyPublicKey: legacyIdentity.publicKey,
+    recipientPeerId: invite.peerId,
     senderName: profile?.name?.trim() || 'Aloha',
-    x25519PublicKey: identity.x25519PublicKey,
-    ed25519PublicKey: identity.ed25519PublicKey,
+    x25519PublicKey: v3Identity.x25519PublicKey,
+    ed25519PublicKey: v3Identity.ed25519PublicKey,
     createdAt: new Date().toISOString(),
   };
 
-  const signature = await signIdentityPayload(
-    serializeRequestPayload(payload),
-  );
-
+  const signature = await signIdentityPayload(serializeRequestPayload(payload));
   return { payload, signature };
 }
-
-// --------------------------------------------------
-// Friend request verification
-// --------------------------------------------------
 
 export function verifyFriendRequestV3(
   request: SignedFriendRequestV3,
   expectedRecipientDeviceId: string,
+  expectedRecipientPeerId: string,
 ): boolean {
   try {
-    if (
-      !request ||
-      typeof request !== 'object' ||
-      !request.payload ||
-      typeof request.payload !== 'object'
-    ) {
-      return false;
-    }
+    if (!request || typeof request !== 'object' || !request.payload) return false;
 
-    const payload = request.payload;
+    const p = request.payload;
 
     if (
-      payload.version !== 3 ||
-      typeof payload.requestId !== 'string' ||
-      !/^[0-9a-f]{32}$/i.test(payload.requestId) ||
-      typeof payload.senderDeviceId !== 'string' ||
-      typeof payload.recipientDeviceId !== 'string' ||
-      typeof payload.senderName !== 'string' ||
-      payload.senderName.trim().length === 0 ||
-      !isValidPublicKey(payload.x25519PublicKey) ||
-      !isValidPublicKey(payload.ed25519PublicKey) ||
-      typeof payload.createdAt !== 'string' ||
-      !isValidSignature(request.signature)
+      p.version !== 3 ||
+      typeof p.requestId !== 'string' ||
+      !/^[0-9a-f]{32}$/i.test(p.requestId) ||
+      typeof p.senderDeviceId !== 'string' ||
+      typeof p.recipientDeviceId !== 'string' ||
+      typeof p.senderPeerId !== 'string' ||
+      typeof p.senderLegacyPublicKey !== 'string' ||
+      typeof p.recipientPeerId !== 'string' ||
+      typeof p.senderName !== 'string' ||
+      !p.senderName.trim() ||
+      !isValidPublicKey(p.x25519PublicKey) ||
+      !isValidPublicKey(p.ed25519PublicKey) ||
+      !isValidSignature(request.signature) ||
+      !isValidLegacyIdentity(p.senderPeerId, p.senderLegacyPublicKey)
     ) {
       return false;
     }
 
     if (
-      payload.senderDeviceId === expectedRecipientDeviceId ||
-      payload.recipientDeviceId !== expectedRecipientDeviceId ||
-      !isValidDeviceId(
-        payload.senderDeviceId,
-        payload.ed25519PublicKey,
-      )
+      p.senderDeviceId === expectedRecipientDeviceId ||
+      p.recipientDeviceId !== expectedRecipientDeviceId ||
+      p.recipientPeerId !== expectedRecipientPeerId ||
+      !isValidDeviceId(p.senderDeviceId, p.ed25519PublicKey)
     ) {
       return false;
     }
 
-    const createdAt = Date.parse(payload.createdAt);
-
-    if (Number.isNaN(createdAt)) {
-      return false;
-    }
-
+    const createdAt = Date.parse(p.createdAt);
     const now = Date.now();
 
     if (
+      Number.isNaN(createdAt) ||
       now - createdAt > 5 * 60 * 1000 ||
       createdAt - now > 60 * 1000
     ) {
@@ -229,43 +181,53 @@ export function verifyFriendRequestV3(
     }
 
     return verifyIdentitySignature(
-      serializeRequestPayload(payload),
+      serializeRequestPayload(p),
       request.signature,
-      payload.ed25519PublicKey,
+      p.ed25519PublicKey,
     );
   } catch {
     return false;
   }
 }
 
-// --------------------------------------------------
-// Friend acceptance creation
-// --------------------------------------------------
-
 export async function createFriendAcceptanceV3(
   request: SignedFriendRequestV3,
 ): Promise<SignedFriendAcceptanceV3> {
-  const identity = await getDeviceIdentityV3();
+  const v3Identity = await getDeviceIdentityV3();
+  const legacyIdentity = await getDeviceIdentity();
 
-  if (!identity) {
-    throw new Error('V3 device identity has not been initialized.');
+  if (!v3Identity || !legacyIdentity) {
+    throw new Error('Device identity has not been initialized.');
   }
 
-  // Only accept a valid request addressed to this device.
-  if (!verifyFriendRequestV3(request, identity.deviceId)) {
+  if (
+    !verifyFriendRequestV3(
+      request,
+      v3Identity.deviceId,
+      legacyIdentity.peerId,
+    )
+  ) {
     throw new Error('Cannot accept an invalid friend request.');
   }
 
+  if (!isValidLegacyIdentity(legacyIdentity.peerId, legacyIdentity.publicKey)) {
+    throw new Error('Local legacy identity is invalid.');
+  }
+
   const profile = await getUserProfile();
+  const p = request.payload;
 
   const payload: FriendAcceptancePayloadV3 = {
     version: 3,
-    requestId: request.payload.requestId,
-    requesterDeviceId: request.payload.senderDeviceId,
-    accepterDeviceId: identity.deviceId,
+    requestId: p.requestId,
+    requesterDeviceId: p.senderDeviceId,
+    accepterDeviceId: v3Identity.deviceId,
+    requesterPeerId: p.senderPeerId,
+    accepterPeerId: legacyIdentity.peerId,
+    accepterLegacyPublicKey: legacyIdentity.publicKey,
     accepterName: profile?.name?.trim() || 'Aloha',
-    x25519PublicKey: identity.x25519PublicKey,
-    ed25519PublicKey: identity.ed25519PublicKey,
+    x25519PublicKey: v3Identity.x25519PublicKey,
+    ed25519PublicKey: v3Identity.ed25519PublicKey,
     acceptedAt: new Date().toISOString(),
   };
 
@@ -276,14 +238,11 @@ export async function createFriendAcceptanceV3(
   return { payload, signature };
 }
 
-// --------------------------------------------------
-// Friend acceptance verification
-// --------------------------------------------------
-
 export function verifyFriendAcceptanceV3(
   acceptance: SignedFriendAcceptanceV3,
   originalRequest: SignedFriendRequestV3,
   expectedRequesterDeviceId: string,
+  expectedRequesterPeerId: string,
 ): boolean {
   try {
     if (
@@ -295,55 +254,47 @@ export function verifyFriendAcceptanceV3(
       return false;
     }
 
-    const payload = acceptance.payload;
-    const request = originalRequest.payload;
+    const p = acceptance.payload;
+    const r = originalRequest.payload;
 
     if (
-      payload.version !== 3 ||
-      typeof payload.requestId !== 'string' ||
-      !/^[0-9a-f]{32}$/i.test(payload.requestId) ||
-      typeof payload.requesterDeviceId !== 'string' ||
-      typeof payload.accepterDeviceId !== 'string' ||
-      typeof payload.accepterName !== 'string' ||
-      payload.accepterName.trim().length === 0 ||
-      !isValidPublicKey(payload.x25519PublicKey) ||
-      !isValidPublicKey(payload.ed25519PublicKey) ||
-      typeof payload.acceptedAt !== 'string' ||
-      !isValidSignature(acceptance.signature)
+      p.version !== 3 ||
+      typeof p.requestId !== 'string' ||
+      !/^[0-9a-f]{32}$/i.test(p.requestId) ||
+      typeof p.requesterDeviceId !== 'string' ||
+      typeof p.accepterDeviceId !== 'string' ||
+      typeof p.requesterPeerId !== 'string' ||
+      typeof p.accepterPeerId !== 'string' ||
+      typeof p.accepterLegacyPublicKey !== 'string' ||
+      typeof p.accepterName !== 'string' ||
+      !p.accepterName.trim() ||
+      !isValidPublicKey(p.x25519PublicKey) ||
+      !isValidPublicKey(p.ed25519PublicKey) ||
+      !isValidSignature(acceptance.signature) ||
+      !isValidLegacyIdentity(p.accepterPeerId, p.accepterLegacyPublicKey)
     ) {
       return false;
     }
 
-    // The acceptance must refer to the original request.
     if (
-      payload.requestId !== request.requestId ||
-      payload.requesterDeviceId !== expectedRequesterDeviceId ||
-      payload.requesterDeviceId !== request.senderDeviceId ||
-      payload.accepterDeviceId !== request.recipientDeviceId ||
-      payload.accepterDeviceId === payload.requesterDeviceId
+      p.requestId !== r.requestId ||
+      p.requesterDeviceId !== expectedRequesterDeviceId ||
+      p.requesterDeviceId !== r.senderDeviceId ||
+      p.accepterDeviceId !== r.recipientDeviceId ||
+      p.requesterPeerId !== expectedRequesterPeerId ||
+      p.requesterPeerId !== r.senderPeerId ||
+      p.accepterPeerId !== r.recipientPeerId ||
+      p.accepterDeviceId === p.requesterDeviceId ||
+      !isValidDeviceId(p.accepterDeviceId, p.ed25519PublicKey)
     ) {
       return false;
     }
 
-    // Bind the accepter's claimed device ID to their public key.
-    if (
-      !isValidDeviceId(
-        payload.accepterDeviceId,
-        payload.ed25519PublicKey,
-      )
-    ) {
-      return false;
-    }
-
-    const acceptedAt = Date.parse(payload.acceptedAt);
-
-    if (Number.isNaN(acceptedAt)) {
-      return false;
-    }
-
+    const acceptedAt = Date.parse(p.acceptedAt);
     const now = Date.now();
 
     if (
+      Number.isNaN(acceptedAt) ||
       acceptedAt > now + 60 * 1000 ||
       now - acceptedAt > 5 * 60 * 1000
     ) {
@@ -351,9 +302,9 @@ export function verifyFriendAcceptanceV3(
     }
 
     return verifyIdentitySignature(
-      serializeAcceptancePayload(payload),
+      serializeAcceptancePayload(p),
       acceptance.signature,
-      payload.ed25519PublicKey,
+      p.ed25519PublicKey,
     );
   } catch {
     return false;

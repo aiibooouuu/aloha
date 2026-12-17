@@ -8,7 +8,10 @@ import CityFriendCard from '@/components/city/controls/CityFriendCard';
 import CityFriendModals from '@/components/city/controls/CityFriendModals';
 import CityFriendsPanel from '@/components/city/controls/CityFriendsPanel';
 import CityLandmarkPanel from '@/components/city/controls/CityLandmarkPanel';
+import CityPresencePanel from '@/components/city/controls/CityPresencePanel';
 import type { CityBuilding, CityTimeOfDay } from '@/components/city/CityTypes';
+import { useCityPresence } from '@/components/city/hooks/useCityPresence';
+import { useCityPresenceSync } from '@/components/city/hooks/useCityPresenceSync';
 import { useCityResidents } from '@/components/city/hooks/useCityResidents';
 import { useFriendsManagement } from '@/components/city/hooks/useFriendsManagement';
 import { getUserProfile, type UserProfile } from '@/storage/profile';
@@ -30,6 +33,8 @@ function getTimeOfDay(date: Date): CityTimeOfDay {
 export default function CityScreen() {
   const { tokens } = useTheme();
   const management = useFriendsManagement();
+  const myPresence = useCityPresence();
+  const [isPresenceOpen, setIsPresenceOpen] = useState(false);
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [selectedResidentId, setSelectedResidentId] = useState<string | null>(null);
@@ -59,7 +64,21 @@ export default function CityScreen() {
     [profile],
   );
 
-  const { residents } = useCityResidents(me, management.friends);
+  // Encrypted presence: publish ours, receive friends'. Remote presence lives in memory only.
+  const { remote } = useCityPresenceSync({
+    friends: management.friends,
+    local: myPresence.presence,
+    sharing: myPresence.sharing,
+    ready: myPresence.ready,
+  });
+
+  // Ignore any persisted friend.presence; only validated, in-memory presence is shown.
+  const friendsWithPresence = useMemo(
+    () => management.friends.map((f) => ({ ...f, presence: remote[f.id] ?? null })),
+    [management.friends, remote],
+  );
+
+  const { residents } = useCityResidents(me, friendsWithPresence, myPresence.presence);
 
   // Look the resident up each render so the card never shows stale presence.
   const selectedResident = useMemo(
@@ -124,6 +143,25 @@ export default function CityScreen() {
         onDeclineRequest={(id) => void management.handleDeclineRequest(id)}
         onCancelRequest={(id) => void management.handleCancelRequest(id)}
         onRemoveFriend={management.handleRemoveFriend}
+      />
+
+      <CityPresencePanel
+        presence={myPresence.presence}
+        bottomOffset={PANEL_BOTTOM_OFFSET}
+        open={isPresenceOpen}
+        onOpenChange={setIsPresenceOpen}
+        hideLauncher={!!selectedResident || !!selectedBuilding}
+        onSelectMood={(id) => void myPresence.setMood(id)}
+        onSelectAction={(id) => {
+          void (async () => {
+            await myPresence.setAction(id);
+            // Show the Blobtar walking to its new spot.
+            setFocusRequest((prev) => ({ id: ME_ID, nonce: (prev?.nonce ?? 0) + 1 }));
+          })();
+        }}
+        onReset={() => void myPresence.reset()}
+        sharing={myPresence.sharing}
+        onSharingChange={(enabled) => void myPresence.setSharing(enabled)}
       />
 
       <CityFriendModals m={management} profile={profile} />

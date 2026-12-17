@@ -1,36 +1,39 @@
+
 /**
  * Aloha Friend Request Manager
  *
- * Coordinates friend-request creation, local persistence,
- * and network delivery.
- *
- * There is no session handshake any more. Accepting a request
- * just stores the friend (with their identity public key).
- * The pair key used for presence and sends is derived on demand
- * from the two identity keys.
- *
- * UI remains outside this module.
- * Transport remains inside friendRequestTransport.
+ * Coordinates V3-authenticated pairing, local persistence,
+ * and legacy peerId-based relay delivery.
  */
 
 import type {
-Friend,
-FriendInvite,
-FriendRequest,
-FriendRequestAccepted,
-FriendRemoved,
+  Friend,
+  FriendInvite,
+  FriendRequest,
+  FriendRequestAccepted,
+  FriendRemoved,
 } from '@/types/friends';
 
 import {
-addFriend,
-addFriendRequest,
-removeFriend,
-removeFriendRequest,
+  addFriend,
+  addFriendRequest,
+  getFriend,
+  getFriendRequests,
+  getFriends,
+  removeFriend,
+  removeFriendRequest,
 } from '@/storage/friends';
 
-import { createFriendRequest } from '@/services/friendRequestService';
+import {
+  createFriendAcceptanceV3,
+  createFriendRequestV3,
+  verifyFriendAcceptanceV3,
+  verifyFriendRequestV3,
+} from '@/services/friendRequestServiceV3';
+
 import { AlohaFriendRequestTransport } from '@/services/friendRequestTransport';
 import { getDeviceIdentity } from '@/storage/identity';
+import { getDeviceIdentityV3 } from '@/crypto/deviceIdentityV3';
 import { NETWORK_CONFIG } from '@/constants/network';
 import { getUserProfile } from '@/storage/profile';
 
@@ -38,279 +41,459 @@ let transport: AlohaFriendRequestTransport | null = null;
 let initializedPeerId: string | null = null;
 
 const requestCallbacks = new Set<
-(request: FriendRequest) => void | Promise<void>
+  (request: FriendRequest) => void | Promise<void>
 >();
 
 const requestAcceptedCallbacks = new Set<
-(acceptance: FriendRequestAccepted) => void | Promise<void>
+  (acceptance: FriendRequestAccepted) => void | Promise<void>
 >();
 
 const friendRemovedCallbacks = new Set<
-(removal: FriendRemoved) => void | Promise<void>
+  (removal: FriendRemoved) => void | Promise<void>
 >();
 
 async function runCallbacks<T>(
-callbacks: Set<(value: T) => void | Promise<void>>,
-value: T,
-label: string,
+  callbacks: Set<(value: T) => void | Promise<void>>,
+  value: T,
+  label: string,
 ): Promise<void> {
-await Promise.all(
+  await Promise.all(
     Array.from(callbacks).map(async (callback) => {
-    try {
+      try {
         await callback(value);
-    } catch (error) {
+      } catch (error) {
         console.error(`[Aloha] ${label} callback failed:`, error);
-    }
+      }
     }),
-);
+  );
+}
+
+async function getLocalIdentities() {
+  const [legacy, v3] = await Promise.all([
+    getDeviceIdentity(),
+    getDeviceIdentityV3(),
+  ]);
+
+  if (!legacy || !v3) {
+    throw new Error('Both legacy and V3 device identities are required.');
+  }
+
+  return { legacy, v3 };
+}
+
+function requestMatchesSignedPayload(request: FriendRequest): boolean {
+  const signed = request.signedRequestV3;
+
+  if (!signed) return false;
+
+  const p = signed.payload;
+
+  return (
+    request.id === p.requestId &&
+    request.peerId === p.senderPeerId &&
+    request.identityPublicKey === p.senderLegacyPublicKey &&
+    request.deviceId === p.senderDeviceId &&
+    request.x25519PublicKey === p.x25519PublicKey &&
+    request.ed25519PublicKey === p.ed25519PublicKey &&
+    request.name === p.senderName
+  );
+}
+
+async function saveAcceptedFriend(
+  friendData: Omit<Friend, 'id' | 'addedAt' | 'updatedAt'> & {
+    id: string;
+    addedAt?: string;
+    updatedAt?: string;
+  },
+): Promise<Friend> {
+  const existing = await getFriend(friendData.id);
+  const now = new Date().toISOString();
+
+  const friend: Friend = {
+    ...existing,
+    ...friendData,
+    id: friendData.id,
+    addedAt: existing?.addedAt ?? friendData.addedAt ?? now,
+    updatedAt: now,
+
+    // Preserve the user's existing City preferences.
+    houseIndex: existing?.houseIndex,
+    hidden: existing?.hidden,
+    presence: existing?.presence ?? null,
+  };
+
+  await addFriend(friend);
+  return friend;
 }
 
 export async function initializeFriendRequestManager(
-onRequest?: (request: FriendRequest) => void | Promise<void>,
-onRequestAccepted?: (
+  onRequest?: (request: FriendRequest) => void | Promise<void>,
+  onRequestAccepted?: (
     acceptance: FriendRequestAccepted,
-) => void | Promise<void>,
-onFriendRemoved?: (removal: FriendRemoved) => void | Promise<void>,
+  ) => void | Promise<void>,
+  onFriendRemoved?: (removal: FriendRemoved) => void | Promise<void>,
 ): Promise<void> {
-const identity = await getDeviceIdentity();
+  const { legacy } = await getLocalIdentities();
 
-if (!identity) {
-    throw new Error('Device identity has not been initialized.');
-}
+  if (onRequest) requestCallbacks.add(onRequest);
+  if (onRequestAccepted) requestAcceptedCallbacks.add(onRequestAccepted);
+  if (onFriendRemoved) friendRemovedCallbacks.add(onFriendRemoved);
 
-if (onRequest !== undefined) {
-    requestCallbacks.add(onRequest);
-}
-
-if (onRequestAccepted !== undefined) {
-    requestAcceptedCallbacks.add(onRequestAccepted);
-}
-
-if (onFriendRemoved !== undefined) {
-    friendRemovedCallbacks.add(onFriendRemoved);
-}
-
-if (transport && initializedPeerId === identity.peerId) {
+  if (transport && initializedPeerId === legacy.peerId) {
     return;
-}
+  }
 
-if (transport) {
+  if (transport) {
     transport.disconnect();
     transport = null;
-}
+  }
 
-transport = new AlohaFriendRequestTransport({
+  transport = new AlohaFriendRequestTransport({
     url: NETWORK_CONFIG.relayUrl,
-    peerId: identity.peerId,
+    peerId: legacy.peerId,
 
     onRequest: async (request) => {
-    try {
+      try {
+        const { legacy: localLegacy, v3: localV3 } =
+          await getLocalIdentities();
+
+        if (
+          !requestMatchesSignedPayload(request) ||
+          !request.signedRequestV3 ||
+          !verifyFriendRequestV3(
+            request.signedRequestV3,
+            localV3.deviceId,
+            localLegacy.peerId,
+          )
+        ) {
+          console.warn('[Aloha] Rejected unauthenticated friend request.');
+          return;
+        }
+
+        const existingRequests = await getFriendRequests();
+
+        const duplicate = existingRequests.find(
+          (entry) =>
+            entry.id === request.id &&
+            entry.peerId === request.peerId &&
+            entry.direction === 'incoming',
+        );
+
+        if (duplicate) return;
+
+        const conflicting = existingRequests.find(
+          (entry) =>
+            entry.peerId === request.peerId &&
+            entry.direction === 'incoming',
+        );
+
+        if (conflicting) {
+          console.warn('[Aloha] Ignored a second pending request from this peer.');
+          return;
+        }
+
         await addFriendRequest(request);
         await runCallbacks(requestCallbacks, request, 'Friend request');
-    } catch (error) {
-        console.error(
-        '[Aloha] Failed to process incoming friend request:',
-        error,
-        );
-    }
+      } catch (error) {
+        console.error('[Aloha] Failed to process incoming friend request:', error);
+      }
     },
 
     onRequestAccepted: async (acceptance) => {
-    await handleFriendRequestAccepted(acceptance);
-    await runCallbacks(
-        requestAcceptedCallbacks,
-        acceptance,
-        'Friend acceptance',
-    );
+      try {
+        await handleFriendRequestAccepted(acceptance);
+        await runCallbacks(
+          requestAcceptedCallbacks,
+          acceptance,
+          'Friend acceptance',
+        );
+      } catch (error) {
+        console.error('[Aloha] Failed to process friend acceptance:', error);
+      }
     },
 
     onFriendRemoved: async (removal) => {
-    await handleFriendRemoved(removal);
-    await runCallbacks(friendRemovedCallbacks, removal, 'Friend removal');
+      await handleFriendRemoved(removal);
+      await runCallbacks(friendRemovedCallbacks, removal, 'Friend removal');
     },
-});
+  });
 
-initializedPeerId = identity.peerId;
-transport.connect();
+  initializedPeerId = legacy.peerId;
+  transport.connect();
 }
 
 export async function sendFriendRequest(
-invite: FriendInvite,
+  invite: FriendInvite,
 ): Promise<FriendRequest> {
-const identity = await getDeviceIdentity();
+  const { legacy, v3 } = await getLocalIdentities();
 
-if (!identity) {
-    throw new Error('Device identity has not been initialized.');
-}
+  if (!invite.deviceId || !invite.peerId) {
+    throw new Error('This invite does not contain a complete V3 identity.');
+  }
 
-await initializeFriendRequestManager();
-await waitForTransportConnection();
+  if (
+    invite.peerId === legacy.peerId ||
+    invite.deviceId === v3.deviceId
+  ) {
+    throw new Error('Cannot send a friend request to yourself.');
+  }
 
-if (!transport) {
+const existingFriends = await getFriends();
+
+  if (existingFriends.some((friend) => friend.peerId === invite.peerId)) {
+    throw new Error('This person is already your friend.');
+  }
+
+  const existingRequests = await getFriendRequests();
+
+  if (
+    existingRequests.some(
+      (request) =>
+        request.peerId === invite.peerId &&
+        request.direction === 'outgoing',
+    )
+  ) {
+    throw new Error('A friend request to this person is already pending.');
+  }
+
+  await initializeFriendRequestManager();
+  await waitForTransportConnection();
+
+  if (!transport) {
     throw new Error('Friend request transport is unavailable.');
-}
+  }
 
-const request = await createFriendRequest(invite);
+  const signedRequestV3 = await createFriendRequestV3(invite);
+  const payload = signedRequestV3.payload;
 
-await addFriendRequest(request);
-transport.sendFriendRequest(request, invite.peerId);
+  const request: FriendRequest = {
+    id: payload.requestId,
+    peerId: legacy.peerId,
+    name: payload.senderName,
+    avatarUri: null,
+    avatarSeed: payload.senderName,
+    identityPublicKey: legacy.publicKey,
+    deviceId: v3.deviceId,
+    x25519PublicKey: v3.x25519PublicKey,
+    ed25519PublicKey: v3.ed25519PublicKey,
+    direction: 'outgoing',
+    createdAt: payload.createdAt,
+    signedRequestV3,
+  };
 
-return request;
+  await addFriendRequest(request);
+  transport.sendFriendRequest(request, invite.peerId);
+
+  return request;
 }
 
 export async function acceptFriendRequest(
-request: FriendRequest,
+  request: FriendRequest,
 ): Promise<Friend> {
-const identity = await getDeviceIdentity();
+  const { legacy, v3 } = await getLocalIdentities();
 
-if (!identity) {
-    throw new Error('Device identity has not been initialized.');
-}
-
-if (request.direction !== 'incoming') {
+  if (request.direction !== 'incoming') {
     throw new Error('Only incoming friend requests can be accepted.');
-}
+  }
 
-if (request.peerId === identity.peerId) {
-    throw new Error('Cannot accept a friend request from yourself.');
-}
+  if (!requestMatchesSignedPayload(request) || !request.signedRequestV3) {
+    throw new Error('Friend request is missing its authenticated V3 payload.');
+  }
 
-const profile = await getUserProfile();
+  if (
+    !verifyFriendRequestV3(
+      request.signedRequestV3,
+      v3.deviceId,
+      legacy.peerId,
+    )
+  ) {
+    throw new Error('Friend request signature or identity binding is invalid.');
+  }
 
-await initializeFriendRequestManager();
-await waitForTransportConnection();
+  await initializeFriendRequestManager();
+  await waitForTransportConnection();
 
-if (!transport) {
+  if (!transport) {
     throw new Error('Friend request transport is unavailable.');
-}
+  }
 
-const now = new Date().toISOString();
+  const signedAcceptanceV3 = await createFriendAcceptanceV3(
+    request.signedRequestV3,
+  );
 
-const friend: Friend = {
+  const p = signedAcceptanceV3.payload;
+  const now = p.acceptedAt;
+
+  const acceptance: FriendRequestAccepted = {
+    requestId: p.requestId,
+    accepterPeerId: p.accepterPeerId,
+    accepterName: p.accepterName,
+    accepterAvatarUri: null,
+    accepterAvatarSeed: p.accepterName,
+    accepterIdentityPublicKey: p.accepterLegacyPublicKey,
+    accepterDeviceId: p.accepterDeviceId,
+    accepterX25519PublicKey: p.x25519PublicKey,
+    accepterEd25519PublicKey: p.ed25519PublicKey,
+    signedAcceptanceV3,
+    acceptedAt: now,
+  };
+
+  const friend = await saveAcceptedFriend({
     id: request.peerId,
+    peerId: request.peerId,
     name: request.name,
     avatarUri: request.avatarUri,
     avatarSeed: request.avatarSeed ?? request.name,
-    peerId: request.peerId,
     identityPublicKey: request.identityPublicKey,
+    deviceId: request.deviceId,
+    x25519PublicKey: request.x25519PublicKey,
+    ed25519PublicKey: request.ed25519PublicKey,
     status: 'offline',
     activity: 'New friend',
     lastSeenAt: null,
     connectionState: 'connected',
     safetyNumber: null,
     safetyNumberVerified: false,
-    addedAt: now,
-    updatedAt: now,
-};
+  });
 
-await addFriend(friend);
+  await removeFriendRequest(request.id);
+  transport.sendFriendRequestAccepted(acceptance, request.peerId);
 
-const acceptance: FriendRequestAccepted = {
-    requestId: request.id,
-    accepterPeerId: identity.peerId,
-    accepterName: profile?.name ?? 'Aloha',
-    accepterAvatarUri: null,
-    accepterAvatarSeed: profile?.avatarSeed ?? profile?.name ?? 'Aloha',
-    accepterIdentityPublicKey: identity.publicKey,
-    acceptedAt: now,
-};
-
-transport.sendFriendRequestAccepted(acceptance, request.peerId);
-
-return friend;
+  return friend;
 }
 
-export async function removeFriendConnection(friend: Friend): Promise<void> {
-const identity = await getDeviceIdentity();
+export async function removeFriendConnection(
+  friend: Friend,
+): Promise<void> {
+  const { legacy } = await getLocalIdentities();
 
-if (!identity) {
-    throw new Error('Device identity has not been initialized.');
-}
-
-if (friend.peerId === identity.peerId) {
+  if (friend.peerId === legacy.peerId) {
     throw new Error('Cannot remove yourself as a friend.');
-}
+  }
 
-await initializeFriendRequestManager();
-await waitForTransportConnection();
+  await initializeFriendRequestManager();
+  await waitForTransportConnection();
 
-if (!transport) {
+  if (!transport) {
     throw new Error('Friend request transport is unavailable.');
-}
+  }
 
-await removeFriend(friend.id);
+  await removeFriend(friend.id);
 
-const removal: FriendRemoved = {
-    peerId: identity.peerId,
+  const removal: FriendRemoved = {
+    peerId: legacy.peerId,
     removedAt: new Date().toISOString(),
-};
+  };
 
-transport.sendFriendRemoved(removal, friend.peerId);
+  transport.sendFriendRemoved(removal, friend.peerId);
 }
 
 async function handleFriendRequestAccepted(
-acceptance: FriendRequestAccepted,
+  acceptance: FriendRequestAccepted,
 ): Promise<void> {
-await addFriend({
-    id: acceptance.accepterPeerId,
-    name: acceptance.accepterName,
-    avatarUri: acceptance.accepterAvatarUri,
-    avatarSeed: acceptance.accepterAvatarSeed ?? acceptance.accepterName,
-    peerId: acceptance.accepterPeerId,
-    identityPublicKey: acceptance.accepterIdentityPublicKey,
+  const { legacy, v3 } = await getLocalIdentities();
+
+  const requests = await getFriendRequests();
+
+  const originalRequest = requests.find(
+    (request) =>
+      request.id === acceptance.requestId &&
+      request.direction === 'outgoing',
+  );
+
+  if (!originalRequest?.signedRequestV3) {
+    throw new Error('Original outgoing signed request was not found.');
+  }
+
+  const signedAcceptance = acceptance.signedAcceptanceV3;
+
+  if (!signedAcceptance) {
+    throw new Error('Acceptance is missing its signed V3 payload.');
+  }
+
+  if (
+    !verifyFriendAcceptanceV3(
+      signedAcceptance,
+      originalRequest.signedRequestV3,
+      v3.deviceId,
+      legacy.peerId,
+    )
+  ) {
+    throw new Error('Friend acceptance signature or identity binding is invalid.');
+  }
+
+  const p = signedAcceptance.payload;
+
+  if (
+    acceptance.accepterPeerId !== p.accepterPeerId ||
+    acceptance.accepterIdentityPublicKey !== p.accepterLegacyPublicKey ||
+    acceptance.accepterDeviceId !== p.accepterDeviceId
+  ) {
+    throw new Error('Acceptance envelope does not match its signed payload.');
+  }
+
+  await saveAcceptedFriend({
+    id: p.accepterPeerId,
+    peerId: p.accepterPeerId,
+    name: p.accepterName,
+    avatarUri: null,
+    avatarSeed: p.accepterName,
+    identityPublicKey: p.accepterLegacyPublicKey,
+    deviceId: p.accepterDeviceId,
+    x25519PublicKey: p.x25519PublicKey,
+    ed25519PublicKey: p.ed25519PublicKey,
     status: 'offline',
     activity: 'New friend',
     lastSeenAt: null,
     connectionState: 'connected',
     safetyNumber: null,
     safetyNumberVerified: false,
-    addedAt: acceptance.acceptedAt,
-    updatedAt: acceptance.acceptedAt,
-});
+    addedAt: p.acceptedAt,
+  });
 
-await removeFriendRequest(acceptance.requestId);
+  await removeFriendRequest(acceptance.requestId);
 }
 
 async function handleFriendRemoved(removal: FriendRemoved): Promise<void> {
-await removeFriend(removal.peerId);
+  await removeFriend(removal.peerId);
 }
 
 export function disconnectFriendRequestManager(): void {
-if (transport) {
+  if (transport) {
     transport.disconnect();
     transport = null;
-}
+  }
 
-initializedPeerId = null;
+  initializedPeerId = null;
 }
 
 export function isFriendRequestManagerConnected(): boolean {
-return transport !== null && transport.getState() === 'connected';
+  return transport !== null && transport.getState() === 'connected';
 }
 
 function waitForTransportConnection(timeoutMs = 10000): Promise<void> {
-return new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const startedAt = Date.now();
 
     const check = () => {
-    if (!transport) {
+      if (!transport) {
         reject(new Error('Friend request transport is unavailable.'));
         return;
-    }
+      }
 
-    if (transport.getState() === 'connected') {
+      if (transport.getState() === 'connected') {
         resolve();
         return;
-    }
+      }
 
-    if (Date.now() - startedAt >= timeoutMs) {
+      if (Date.now() - startedAt >= timeoutMs) {
         reject(new Error('Could not connect to the friend request relay.'));
         return;
-    }
+      }
 
-    setTimeout(check, 100);
+      setTimeout(check, 100);
     };
 
     check();
-});
+  });
 }

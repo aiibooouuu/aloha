@@ -39,6 +39,7 @@ export default function CityScene({
         <CityLandscape
           season={season}
           timeOfDay={timeOfDay}
+          residents={residents}
           onBuildingPress={onBuildingPress}
           onMapPress={onMapPress}
         />

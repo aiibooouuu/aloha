@@ -145,14 +145,16 @@ export function useCityCamera() {
     [animate, ch, cw, scale, tx, ty, vh, vw],
   );
 
-  const fitCity = useCallback(() => {
-    const { width, height } = sizeRef.current;
-    if (!width) return;
-    const s = CITY_CONFIG.initialZoom;
-    animate(scale, s);
-    animate(tx, (width / 2) * (1 - s));
-    animate(ty, (height / 2) * (1 - s));
-  }, [animate, scale, tx, ty]);
+const fitCity = useCallback(() => {
+  const { width, height } = sizeRef.current;
+  if (!width) return;
+
+  const s = CITY_CONFIG.fitZoom;
+
+  animate(scale, s);
+  animate(tx, (width / 2) * (1 - s));
+  animate(ty, (height / 2) * (1 - s));
+}, [animate, scale, tx, ty]);
 
   /** Centre a world-space point in the viewport (landmarks, Blobtars, Find Me). */
   const centerOn = useCallback(

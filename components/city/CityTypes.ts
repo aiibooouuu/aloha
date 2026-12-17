@@ -1,4 +1,4 @@
-
+import type { ReactNode } from 'react';
 import type { GridPoint } from './CityCoordinates';
 
 export type CitySeason = 'summer' | 'autumn' | 'winter' | 'monsoon';
@@ -54,3 +54,41 @@ export type CityCameraState = {
 };
 
 export type CityGesture = 'wave' | 'cheer' | 'flowers';
+
+export type CityDepthItem = {
+  key: string;
+  depth: number;
+  node: ReactNode;
+};
+
+export type CityLampAnchor = {
+  id: string;
+  col: number;
+  row: number;
+  height?: number;
+  radius?: number;
+};
+
+export type CitySeasonPalette = {
+  grass: readonly [string, string, string];
+  grassDark: string;
+  grassPatch: string;
+  road: string;
+  roadDark: string;
+  roadLine: string;
+  sidewalk: string;
+  curb: string;
+  pathStone: string;
+  pathBrick: string;
+  pathPlank: string;
+  water: string;
+  waterDeep: string;
+  leaf: string;
+  leafLight: string;
+  leafDark: string;
+  leafAccent: string;
+  pine: string;
+  flowers: readonly [string, string, string, string];
+  rock: string;
+  sky: string;
+};

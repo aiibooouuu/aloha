@@ -1,435 +1,291 @@
+
 /**
  * Aloha Friend Request Transport
  *
- * Connects the friend-request domain layer to the WebSocket transport.
- *
- * Responsibilities:
- * - Send friend-request envelopes
- * - Send friend-request acceptance envelopes
- * - Receive friend-request envelopes
- * - Receive friend-request acceptance envelopes
- * - Validate incoming payloads
- * - Persist received requests locally
- *
- * Request creation and validation remain in friendRequestService.ts.
- * Networking remains in transport.ts.
+ * Handles legacy peerId relay delivery.
+ * Cryptographic verification and persistence are handled
+ * by friendRequestManager.ts.
  */
 
 import type {
-FriendRequest,
-FriendRequestAccepted,
-FriendRemoved,
+  FriendRequest,
+  FriendRequestAccepted,
+  FriendRemoved,
 } from '@/types/friends';
 
 import {
-addFriendRequest,
-} from '@/storage/friends';
-
-import {
-createFriendRequestEnvelope,
-isFriendRequestEnvelope,
-createFriendRequestAcceptedEnvelope,
-isFriendRequestAcceptedEnvelope,
-createFriendRemovedEnvelope,
-isFriendRemovedEnvelope,
-type FriendRequestEnvelope,
-type FriendRequestAcceptedEnvelope,
-type FriendRemovedEnvelope,
+  createFriendRequestEnvelope,
+  isFriendRequestEnvelope,
+  createFriendRequestAcceptedEnvelope,
+  isFriendRequestAcceptedEnvelope,
+  createFriendRemovedEnvelope,
+  isFriendRemovedEnvelope,
+  type FriendRequestEnvelope,
+  type FriendRequestAcceptedEnvelope,
+  type FriendRemovedEnvelope,
 } from '@/services/friendRequestService';
 
 import {
-AlohaTransport,
-type TransportMessage,
-type TransportOptions,
-type TransportState,
+  AlohaTransport,
+  type TransportMessage,
+  type TransportOptions,
+  type TransportState,
 } from '@/services/transport';
 
 export type FriendRequestTransportOptions = {
-url: string;
-peerId: string;
-
-onRequest?: (
-    request: FriendRequest,
-) => void | Promise<void>;
-
-onRequestAccepted?: (
+  url: string;
+  peerId: string;
+  onRequest?: (request: FriendRequest) => void | Promise<void>;
+  onRequestAccepted?: (
     acceptance: FriendRequestAccepted,
-) => void | Promise<void>;
-
-onFriendRemoved?: (
-    removal: FriendRemoved,
-) => void | Promise<void>;
-
-onStateChange?: (
-    state: TransportState,
-) => void;
-
-onError?: (
-    error: Error,
-) => void;
+  ) => void | Promise<void>;
+  onFriendRemoved?: (removal: FriendRemoved) => void | Promise<void>;
+  onStateChange?: (state: TransportState) => void;
+  onError?: (error: Error) => void;
 };
 
 export class AlohaFriendRequestTransport {
-private readonly transport: AlohaTransport;
-private readonly peerId: string;
+  private readonly transport: AlohaTransport;
+  private readonly peerId: string;
 
-private readonly onRequest?:
-    (
-    request: FriendRequest,
-    ) => void | Promise<void>;
+  private readonly onRequest?: FriendRequestTransportOptions['onRequest'];
+  private readonly onRequestAccepted?: FriendRequestTransportOptions['onRequestAccepted'];
+  private readonly onFriendRemoved?: FriendRequestTransportOptions['onFriendRemoved'];
 
-private readonly onRequestAccepted?:
-    (
-    acceptance: FriendRequestAccepted,
-    ) => void | Promise<void>;
-
-private readonly onFriendRemoved?:
-    (
-        removal: FriendRemoved,
-    ) => void | Promise<void>;
-
-constructor(
-    options: FriendRequestTransportOptions,
-) {
+  constructor(options: FriendRequestTransportOptions) {
     this.peerId = options.peerId;
     this.onRequest = options.onRequest;
-    this.onRequestAccepted =
-    options.onRequestAccepted;
-    this.onFriendRemoved =
-    options.onFriendRemoved;
+    this.onRequestAccepted = options.onRequestAccepted;
+    this.onFriendRemoved = options.onFriendRemoved;
 
     const transportOptions: TransportOptions = {
-    url: options.url,
-    peerId: options.peerId,
+      url: options.url,
+      peerId: options.peerId,
 
-    onMessage: (message) => {
-        void this.handleTransportMessage(
-        message,
-        );
-    },
+      onMessage: (message) => {
+        void this.handleTransportMessage(message);
+      },
 
-    onStateChange:
-        options.onStateChange,
-
-    onError:
-        options.onError,
+      onStateChange: options.onStateChange,
+      onError: options.onError,
     };
 
-    this.transport =
-    new AlohaTransport(
-        transportOptions,
-    );
-}
+    this.transport = new AlohaTransport(transportOptions);
+  }
 
-connect(): void {
+  connect(): void {
     this.transport.connect();
-}
+  }
 
-disconnect(): void {
+  disconnect(): void {
     this.transport.disconnect();
-}
+  }
 
-getState(): TransportState {
+  getState(): TransportState {
     return this.transport.getState();
-}
+  }
 
-sendFriendRequest(
+  sendFriendRequest(
     request: FriendRequest,
     recipientPeerId: string,
-): void {
+  ): void {
+    if (request.peerId !== this.peerId) {
+      throw new Error('Cannot send a friend request from another peer.');
+    }
+
+    if (!recipientPeerId || recipientPeerId === this.peerId) {
+      throw new Error('Invalid friend request recipient.');
+    }
+
+    if (!request.identityPublicKey || !request.signedRequestV3) {
+      throw new Error('Friend request is missing its authenticated V3 identity.');
+    }
+
+    const signed = request.signedRequestV3.payload;
+
     if (
-    request.peerId !== this.peerId
+      signed.senderPeerId !== this.peerId ||
+      signed.recipientPeerId !== recipientPeerId ||
+      signed.requestId !== request.id ||
+      signed.senderLegacyPublicKey !== request.identityPublicKey
     ) {
-    throw new Error(
-        'Cannot send a friend request from another peer.',
-    );
+      throw new Error('Friend request does not match its signed identity.');
     }
 
-    if (!recipientPeerId) {
-    throw new Error(
-        'Recipient peer ID is required.',
-    );
-    }
-
-    if (
-    recipientPeerId === this.peerId
-    ) {
-    throw new Error(
-        'Cannot send a friend request to yourself.',
-    );
-    }
-
-    if (!request.identityPublicKey) {
-    throw new Error(
-        'Friend request is missing the sender identity public key.',
-    );
-    }
-
-    const envelope =
-    createFriendRequestEnvelope(
-        request,
-        recipientPeerId,
+    const envelope = createFriendRequestEnvelope(
+      request,
+      recipientPeerId,
     );
 
     this.transport.send({
-    type: 'friend_request',
-    payload: envelope,
+      type: 'friend_request',
+      payload: envelope,
     });
-}
+  }
 
-sendFriendRequestAccepted(
+  sendFriendRequestAccepted(
     acceptance: FriendRequestAccepted,
     recipientPeerId: string,
-): void {
-    if (
-    acceptance.accepterPeerId !==
-    this.peerId
-    ) {
-    throw new Error(
-        'Cannot send a friend request acceptance from another peer.',
-    );
+  ): void {
+    if (acceptance.accepterPeerId !== this.peerId) {
+      throw new Error('Cannot send an acceptance from another peer.');
     }
 
-    if (!recipientPeerId) {
-    throw new Error(
-        'Recipient peer ID is required.',
-    );
+    if (!recipientPeerId || recipientPeerId === this.peerId) {
+      throw new Error('Invalid friend acceptance recipient.');
     }
 
-    if (
-    recipientPeerId === this.peerId
-    ) {
-    throw new Error(
-        'Cannot accept a friend request to yourself.',
-    );
+    const signed = acceptance.signedAcceptanceV3;
+
+    if (!signed) {
+      throw new Error('Acceptance is missing its signed V3 payload.');
     }
+
+    const payload = signed.payload;
 
     if (
-    !acceptance.accepterIdentityPublicKey
+      payload.accepterPeerId !== this.peerId ||
+      payload.requesterPeerId !== recipientPeerId ||
+      payload.requestId !== acceptance.requestId ||
+      payload.accepterLegacyPublicKey !==
+        acceptance.accepterIdentityPublicKey
     ) {
-    throw new Error(
-        'Friend request acceptance is missing the accepter identity public key.',
-    );
+      throw new Error('Acceptance does not match its signed identity.');
     }
 
-    const envelope =
-    createFriendRequestAcceptedEnvelope(
-        acceptance,
-        recipientPeerId,
+    const envelope = createFriendRequestAcceptedEnvelope(
+      acceptance,
+      recipientPeerId,
     );
 
     this.transport.send({
-    type: 'friend_request_accepted',
-    payload: envelope,
+      type: 'friend_request_accepted',
+      payload: envelope,
     });
-}
+  }
 
-sendFriendRemoved(
-removal: FriendRemoved,
-recipientPeerId: string,
-): void {
-if (
-    removal.peerId !==
-    this.peerId
-) {
-    throw new Error(
-    'Cannot send a friend removal from another peer.',
-    );
-}
+  sendFriendRemoved(
+    removal: FriendRemoved,
+    recipientPeerId: string,
+  ): void {
+    if (removal.peerId !== this.peerId) {
+      throw new Error('Cannot send a friend removal from another peer.');
+    }
 
-if (!recipientPeerId) {
-    throw new Error(
-    'Recipient peer ID is required.',
-    );
-}
+    if (!recipientPeerId || recipientPeerId === this.peerId) {
+      throw new Error('Invalid friend removal recipient.');
+    }
 
-if (
-    recipientPeerId === this.peerId
-) {
-    throw new Error(
-    'Cannot remove yourself as a friend.',
-    );
-}
-
-const envelope =
-    createFriendRemovedEnvelope(
-    removal,
-    recipientPeerId,
+    const envelope = createFriendRemovedEnvelope(
+      removal,
+      recipientPeerId,
     );
 
-this.transport.send({
-    type: 'friend_removed',
-    payload: envelope,
-});
-}
+    this.transport.send({
+      type: 'friend_removed',
+      payload: envelope,
+    });
+  }
 
-private async handleTransportMessage(
-  transportMessage: TransportMessage,
-): Promise<void> {
-  if (
-    transportMessage.type ===
-    'friend_request'
-  ) {
-    if (
-      !isFriendRequestEnvelope(
-        transportMessage.payload,
-      )
-    ) {
+  private async handleTransportMessage(
+    message: TransportMessage,
+  ): Promise<void> {
+    if (message.type === 'friend_request') {
+      if (!isFriendRequestEnvelope(message.payload)) return;
+
+      await this.handleFriendRequest(message.payload);
       return;
     }
 
-    await this.handleFriendRequest(
-      transportMessage.payload,
-    );
+    if (message.type === 'friend_request_accepted') {
+      if (!isFriendRequestAcceptedEnvelope(message.payload)) return;
 
-    return;
-  }
-
-  if (
-    transportMessage.type ===
-    'friend_request_accepted'
-  ) {
-    if (
-      !isFriendRequestAcceptedEnvelope(
-        transportMessage.payload,
-      )
-    ) {
+      await this.handleFriendRequestAccepted(message.payload);
       return;
     }
 
-    await this.handleFriendRequestAccepted(
-      transportMessage.payload,
-    );
+    if (message.type === 'friend_removed') {
+      if (!isFriendRemovedEnvelope(message.payload)) return;
 
-    return;
-  }
-
-  if (
-    transportMessage.type ===
-    'friend_removed'
-  ) {
-    if (
-      !isFriendRemovedEnvelope(
-        transportMessage.payload,
-      )
-    ) {
-      return;
+      await this.handleFriendRemoved(message.payload);
     }
-
-    await this.handleFriendRemoved(
-      transportMessage.payload,
-    );
-
-    return;
   }
-}
 
-private async handleFriendRequest(
+  private async handleFriendRequest(
     envelope: FriendRequestEnvelope,
-): Promise<void> {
+  ): Promise<void> {
     if (
-    envelope.recipientPeerId !==
-    this.peerId
+      envelope.recipientPeerId !== this.peerId ||
+      envelope.senderPeerId !== envelope.request.peerId ||
+      envelope.senderPeerId === this.peerId
     ) {
-    return;
+      return;
     }
 
-    if (
-    envelope.senderPeerId !==
-    envelope.request.peerId
-    ) {
-    return;
-    }
+    const request = envelope.request;
+    const signed = request.signedRequestV3;
 
+    // Structural checks only. The manager performs cryptographic verification.
     if (
-    envelope.senderPeerId ===
-    this.peerId
+      !signed ||
+      request.direction !== 'outgoing' ||
+      !request.identityPublicKey ||
+      signed.payload.senderPeerId !== envelope.senderPeerId ||
+      signed.payload.recipientPeerId !== this.peerId ||
+      signed.payload.requestId !== request.id ||
+      signed.payload.senderLegacyPublicKey !== request.identityPublicKey
     ) {
-    return;
-    }
-
-    if (
-    !envelope.request.identityPublicKey
-    ) {
-    return;
+      return;
     }
 
     const incomingRequest: FriendRequest = {
-    ...envelope.request,
-    direction: 'incoming',
+      ...request,
+      direction: 'incoming',
     };
 
-    await addFriendRequest(
-    incomingRequest,
-    );
+    await this.onRequest?.(incomingRequest);
+  }
 
-    await this.onRequest?.(
-    incomingRequest,
-    );
-}
-
-private async handleFriendRequestAccepted(
+  private async handleFriendRequestAccepted(
     envelope: FriendRequestAcceptedEnvelope,
-): Promise<void> {
+  ): Promise<void> {
     if (
-    envelope.recipientPeerId !==
-    this.peerId
+      envelope.recipientPeerId !== this.peerId ||
+      envelope.senderPeerId !== envelope.acceptance.accepterPeerId ||
+      envelope.senderPeerId === this.peerId
     ) {
-    return;
+      return;
     }
 
-    if (
-    envelope.senderPeerId !==
-    envelope.acceptance.accepterPeerId
-    ) {
-    return;
-    }
+    const acceptance = envelope.acceptance;
+    const signed = acceptance.signedAcceptanceV3;
 
     if (
-    envelope.senderPeerId ===
-    this.peerId
+      !signed ||
+      !acceptance.accepterIdentityPublicKey ||
+      signed.payload.accepterPeerId !== envelope.senderPeerId ||
+      signed.payload.requesterPeerId !== this.peerId ||
+      signed.payload.requestId !== acceptance.requestId ||
+      signed.payload.accepterLegacyPublicKey !==
+        acceptance.accepterIdentityPublicKey
     ) {
-    return;
+      return;
     }
 
-    if (
-    !envelope.acceptance.accepterIdentityPublicKey
-    ) {
-    return;
-    }
-
-    await this.onRequestAccepted?.(
-    envelope.acceptance,
-    );
-}
-
-private async handleFriendRemoved(
-  envelope: FriendRemovedEnvelope,
-): Promise<void> {
-  if (
-    envelope.recipientPeerId !==
-    this.peerId
-  ) {
-    return;
+    await this.onRequestAccepted?.(acceptance);
   }
 
-  if (
-    envelope.senderPeerId !==
-    envelope.removal.peerId
-  ) {
-    return;
+  private async handleFriendRemoved(
+    envelope: FriendRemovedEnvelope,
+  ): Promise<void> {
+    if (
+      envelope.recipientPeerId !== this.peerId ||
+      envelope.senderPeerId !== envelope.removal.peerId ||
+      envelope.senderPeerId === this.peerId
+    ) {
+      return;
+    }
+
+    await this.onFriendRemoved?.(envelope.removal);
   }
-
-  if (
-    envelope.senderPeerId ===
-    this.peerId
-  ) {
-    return;
-  }
-
-  await this.onFriendRemoved?.(
-    envelope.removal,
-  );
-}
-
 }

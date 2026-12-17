@@ -30,6 +30,9 @@ encodeFriendInvite,
 import MyQRCode from '@/components/MyQRCode';
 import BlobatarAvatar from '@/components/BlobatarAvatar';
 
+import { getDeviceIdentityV3 } from '@/crypto/deviceIdentityV3';
+import { Alert } from 'react-native';
+
 export type ProfileModalProps = {
 visible: boolean;
 onClose: () => void;
@@ -57,31 +60,50 @@ useEffect(() => {
 }, [visible]);
 
 const handleShowQr = useCallback(async () => {
-if (invitePayload) {
+  if (invitePayload) {
     setShowQr((current) => !current);
     return;
-}
+  }
 
-let identity = await getDeviceIdentity();
+  try {
+    const identity = await getDeviceIdentity();
 
-if (!identity) {
-    identity = await initializeDeviceIdentity();
-}
+    if (!identity) {
+      throw new Error('Your legacy device identity is unavailable.');
+    }
 
-const invite = createFriendInvite({
-peerId: identity.peerId,
-name,
-avatarUri: null,
-avatarSeed: avatarSeed || name,
-identityPublicKey: identity.publicKey,
-});
+    // Read the existing V3 identity. Never generate or replace it here.
+    const v3Identity = await getDeviceIdentityV3();
 
-const encodedInvite = encodeFriendInvite(invite);
+    if (!v3Identity) {
+      throw new Error(
+        'Your V3 identity is not initialized. Please complete device setup before sharing your QR code.',
+      );
+    }
 
-setInvitePayload(encodedInvite);
-setShowQr(true);
+    const invite = createFriendInvite({
+      peerId: identity.peerId,
+      name,
+      avatarUri: null,
+      avatarSeed: avatarSeed || name,
+      identityPublicKey: identity.publicKey,
+
+      deviceId: v3Identity.deviceId,
+      x25519PublicKey: v3Identity.x25519PublicKey,
+      ed25519PublicKey: v3Identity.ed25519PublicKey,
+    });
+
+    const encodedInvite = encodeFriendInvite(invite);
+
+    setInvitePayload(encodedInvite);
+    setShowQr(true);
+  } catch (error) {
+    Alert.alert(
+      'Unable to create QR code',
+      error instanceof Error ? error.message : 'Please try again.',
+    );
+  }
 }, [invitePayload, name, avatarSeed]);
-
 return (
     <Modal
     visible={visible}

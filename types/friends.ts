@@ -4,8 +4,6 @@
  *
  * Shared data contracts for friends, City presence,
  * friend requests, sends, and connection verification.
- *
- * This file intentionally contains no networking implementation.
  */
 
 export type PresenceStatus = 'online' | 'away' | 'offline';
@@ -17,25 +15,56 @@ export type ConnectionState =
   | 'disconnected'
   | 'blocked';
 
-/**
- * V3 public identity information.
- *
- * X25519: pair-key agreement.
- * Ed25519: identity signing and verification.
- *
- * Both fields remain optional during the migration
- * from the legacy identity system.
- */
 export type V3PublicIdentity = {
+  deviceId?: string;
   x25519PublicKey?: string;
   ed25519PublicKey?: string;
 };
 
-/**
- * Decrypted presence information received from a friend.
- * This is cached locally and is never shared with the server
- * in its decrypted form.
- */
+export type FriendRequestPayloadV3 = {
+  version: 3;
+  requestId: string;
+  senderDeviceId: string;
+  recipientDeviceId: string;
+
+  // Legacy identity binding, covered by the V3 signature.
+  senderPeerId: string;
+  senderLegacyPublicKey: string;
+  recipientPeerId: string;
+
+  senderName: string;
+  x25519PublicKey: string;
+  ed25519PublicKey: string;
+  createdAt: string;
+};
+
+export type SignedFriendRequestV3 = {
+  payload: FriendRequestPayloadV3;
+  signature: string;
+};
+
+export type FriendAcceptancePayloadV3 = {
+  version: 3;
+  requestId: string;
+  requesterDeviceId: string;
+  accepterDeviceId: string;
+
+  // Legacy identity binding, covered by the V3 signature.
+  requesterPeerId: string;
+  accepterPeerId: string;
+  accepterLegacyPublicKey: string;
+
+  accepterName: string;
+  x25519PublicKey: string;
+  ed25519PublicKey: string;
+  acceptedAt: string;
+};
+
+export type SignedFriendAcceptanceV3 = {
+  payload: FriendAcceptancePayloadV3;
+  signature: string;
+};
+
 export type FriendPresence = {
   mood: string;
   action: string;
@@ -49,8 +78,6 @@ export type Friend = V3PublicIdentity & {
   avatarUri: string | null;
   avatarSeed?: string;
   peerId: string;
-
-  // Legacy identity field. Retained during migration.
   identityPublicKey: string;
 
   status: PresenceStatus;
@@ -77,12 +104,12 @@ export type FriendRequest = V3PublicIdentity & {
   name: string;
   avatarUri: string | null;
   avatarSeed?: string;
-
-  // Legacy identity field.
   identityPublicKey: string;
 
   direction: 'incoming' | 'outgoing';
   createdAt: string;
+
+  signedRequestV3?: SignedFriendRequestV3;
 };
 
 export type FriendRequestAccepted = {
@@ -91,13 +118,13 @@ export type FriendRequestAccepted = {
   accepterName: string;
   accepterAvatarUri: string | null;
   accepterAvatarSeed?: string;
-
-  // Legacy identity field.
   accepterIdentityPublicKey: string;
 
-  // V3 public identity.
+  accepterDeviceId?: string;
   accepterX25519PublicKey?: string;
   accepterEd25519PublicKey?: string;
+
+  signedAcceptanceV3?: SignedFriendAcceptanceV3;
 
   acceptedAt: string;
 };
@@ -113,10 +140,7 @@ export type FriendInvite = V3PublicIdentity & {
   name: string;
   avatarUri: string | null;
   avatarSeed?: string;
-
-  // Legacy identity field.
   identityPublicKey: string;
-
   createdAt: string;
 };
 
@@ -127,10 +151,6 @@ export type PresenceUpdate = {
   updatedAt: string;
 };
 
-/**
- * Temporary legacy type.
- * Will be replaced by the new encrypted Send system.
- */
 export type Poke = {
   id: string;
   fromPeerId: string;

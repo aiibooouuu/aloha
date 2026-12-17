@@ -331,3 +331,10 @@ export async function restoreFriends(
     JSON.stringify(restoredState),
   );
 }
+
+export type V3PublicIdentity = {
+  deviceId?: string;
+  x25519PublicKey?: string;
+  ed25519PublicKey?: string;
+};
+
