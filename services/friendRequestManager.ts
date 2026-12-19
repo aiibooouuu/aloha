@@ -300,8 +300,9 @@ const existingFriends = await getFriends();
   if (
     existingRequests.some(
       (request) =>
-        request.peerId === invite.peerId &&
-        request.direction === 'outgoing',
+        request.direction === 'outgoing' &&
+        request.signedRequestV3?.payload.recipientPeerId ===
+          invite.peerId,
     )
   ) {
     throw new Error('A friend request to this person is already pending.');
@@ -422,7 +423,7 @@ export async function removeFriendConnection(
 ): Promise<void> {
   const { legacy } = await getLocalIdentities();
 
-  if (friend.peerId === legacy.peerId) {
+  if (friend.peerId === legacy.peerId) { 
     throw new Error('Cannot remove yourself as a friend.');
   }
 
@@ -453,9 +454,10 @@ async function handleFriendRequestAccepted(
   const originalRequest = requests.find(
     (request) =>
       request.id === acceptance.requestId &&
-      request.direction === 'outgoing',
+      request.direction === 'outgoing' &&
+      request.signedRequestV3?.payload.recipientPeerId ===
+        acceptance.accepterPeerId,
   );
-
   if (!originalRequest?.signedRequestV3) {
     throw new Error('Original outgoing signed request was not found.');
   }
@@ -465,10 +467,7 @@ async function handleFriendRequestAccepted(
   if (!signedAcceptance) {
     throw new Error('Acceptance is missing its signed V3 payload.');
   }
-    await syncAcceptedFriendship(
-        originalRequest.signedRequestV3,
-        signedAcceptance,
-    );
+
   if (
     !verifyFriendAcceptanceV3(
       signedAcceptance,
@@ -489,6 +488,11 @@ async function handleFriendRequestAccepted(
   ) {
     throw new Error('Acceptance envelope does not match its signed payload.');
   }
+
+  await syncAcceptedFriendship(
+    originalRequest.signedRequestV3,
+    signedAcceptance,
+  );
 
   await saveAcceptedFriend({
     id: p.accepterPeerId,

@@ -133,6 +133,21 @@ export function useCityPresenceSync({
   }, [service]);
 
 
+    // Automatically fetch friends' presence while the City screen is active.
+    useEffect(() => {
+      if (!ready || !focused || !appActive) return;
+
+      // Fetch immediately when the screen becomes active.
+      void refresh();
+
+      // Continue polling every 30 seconds.
+      const timer = setInterval(() => {
+        void refresh();
+      }, POLL_MS);
+
+      return () => clearInterval(timer);
+    }, [ready, focused, appActive, refresh]);
+
   // Remove remote presence when its authenticated expiry is reached.
   useEffect(() => {
     const timer = setInterval(() => {

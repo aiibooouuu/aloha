@@ -30,7 +30,7 @@ import FloatingNotificationToast from '@/components/FloatingNotificationToast';
 import OnboardingGate from '@/components/onboarding/OnboardingGate';
 
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -55,15 +55,17 @@ export default function RootLayout() {
   }
 
 return (
-  <GestureHandlerRootView style={{ flex: 1 }}>
-    <AppThemeProvider>
-      <NotificationProvider>
-        <AddActionProvider>
-          <NavigationRoot />
-        </AddActionProvider>
-      </NotificationProvider>
-    </AppThemeProvider>
-  </GestureHandlerRootView>
+  <SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AppThemeProvider>
+        <NotificationProvider>
+          <AddActionProvider>
+            <NavigationRoot />
+          </AddActionProvider>
+        </NotificationProvider>
+      </AppThemeProvider>
+    </GestureHandlerRootView>
+  </SafeAreaProvider>
 );
 }
 

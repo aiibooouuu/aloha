@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/contexts/theme-context';
 import CityScene from '@/components/city/CityScene';
 import CityFriendCard from '@/components/city/controls/CityFriendCard';

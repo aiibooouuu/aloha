@@ -3,7 +3,6 @@ import {
   Alert,
   AppState,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -60,6 +59,10 @@ import { calculateStreakStats, type StreakStats } from '@/streakEngine';
 import { getUserProfile, type UserProfile } from '@/storage/profile';
 import BlobatarCompanion from '@/components/BlobatarCompanion';
 import BlobatarAvatar from '@/components/BlobatarAvatar';
+
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { consumeLoginStreakCelebration } from '@/storage/loginStreak';
+import type { LoginStreak } from '@/storage/loginStreak';
 
 /* -------------------------------------------------------------------------- */
 /*  Subtle Pixelated Background Texture                                       */
@@ -197,6 +200,7 @@ function DashedScoreGauge({
   );
 }
 
+
 export default function HomeScreen() {
   const { tokens } = useTheme();
   const styles = useMemo(() => createStyles(tokens), [tokens]);
@@ -234,6 +238,8 @@ export default function HomeScreen() {
   const [isStorageHydrated, setIsStorageHydrated] = useState(false);
   const [currentDay, setCurrentDay] = useState<DailyRecord | null>(null);
   const [dailyRecords, setDailyRecords] = useState<DailyRecord[]>([]);
+  const [loginStreak, setLoginStreak] = useState<LoginStreak | null>(null);
+  const [streakCelebrating, setStreakCelebrating] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -336,27 +342,75 @@ export default function HomeScreen() {
     );
   }, [weeklyScores]);
 
+
   useEffect(() => {
     if (!isStorageHydrated) return;
 
     const persistCurrentDay = async () => {
       const day = await initializeCurrentDay();
-      const updatedDay = await updateCurrentDay({
-        ...day,
-        homeItems,
-        workItems,
-        homeScore,
-        workScore,
-        compositeScore: score,
-      });
+
+    const hasCompletedAnyTask =
+      homeItems.some((item) => item.completed) ||
+      workItems.some((item) => item.completed);
+
+    const updatedDay = await updateCurrentDay({
+      ...day,
+      homeItems,
+      workItems,
+      homeScore,
+      workScore,
+      compositeScore: score,
+
+      // A day is earned as soon as at least one task is checked.
+      // Keep the timestamp once earned, even if the task is unchecked later.
+      completedAt:
+        day.completedAt ??
+        (hasCompletedAnyTask ? new Date().toISOString() : null),
+    });
 
       setCurrentDay(updatedDay);
+
       const history = await getDailyHistory();
       setDailyRecords(history);
     };
 
     void persistCurrentDay();
   }, [homeItems, workItems, homeScore, workScore, score, isStorageHydrated]);
+
+  // Load login streak
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadLoginStreak = async () => {
+      try {
+        const result = await consumeLoginStreakCelebration();
+
+        if (cancelled) return;
+
+        setLoginStreak(result.streak);
+        setStreakCelebrating(result.celebrate);
+      } catch (error) {
+        console.error('[Home] Failed to load login streak:', error);
+      }
+    };
+
+    void loadLoginStreak();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Stop celebration after 2.5 seconds
+  useEffect(() => {
+    if (!streakCelebrating) return;
+
+    const timer = setTimeout(() => {
+      setStreakCelebrating(false);
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, [streakCelebrating]);
 
   const triggerMascot = (interaction: MascotInteraction) => {
     setMascotInteraction(interaction);
@@ -453,10 +507,23 @@ export default function HomeScreen() {
           <View style={local.headerRight}>
             <View style={local.streakClayLip}>
               <View style={local.streakClayFace}>
-                <Flame size={15} strokeWidth={2.3} color={tokens.celebrate} />
+                <Flame
+                  size={15}
+                  strokeWidth={2.3}
+                  color={streakCelebrating ? '#F5C542' : tokens.celebrate}
+                />
+
                 <Text style={[styles.progress, local.streakChipText]}>
-                  {streakStats.currentStreak}d
+                  {loginStreak?.currentStreak ?? 0}d
                 </Text>
+
+                {streakCelebrating && (
+                  <ChevronUp
+                    size={14}
+                    strokeWidth={2.8}
+                    color="#F5C542"
+                  />
+                )}
               </View>
             </View>
 
@@ -826,7 +893,7 @@ export default function HomeScreen() {
         <View style={styles.bottomStats}>
           <View style={[styles.statCard, local.solidStatCard]}>
             <View style={styles.statLabelRow}>
-              <Text style={styles.statLabel}>CURRENT STREAK</Text>
+              <Text style={styles.statLabel}>CHECKLIST STREAK</Text>
               <TrendingUp size={15} strokeWidth={2} color={tokens.action} />
             </View>
 

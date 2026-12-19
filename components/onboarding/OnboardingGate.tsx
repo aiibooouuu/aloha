@@ -8,6 +8,8 @@ import { initializeDeviceIdentityV3 } from '@/crypto/deviceIdentityV3';
 import OnboardingFlow from './OnboardingFlow';
 import { C } from './shared';
 
+import { recordDailyLogin } from '@/storage/loginStreak';
+
 type Phase = 'loading' | 'onboarding' | 'ready' | 'error';
 
 export default function OnboardingGate({
@@ -33,6 +35,7 @@ const prepareApp = useCallback(async () => {
     // Reuse an existing valid V3 identity or create one if absent.
     // Invalid existing identities are never silently replaced.
     await initializeDeviceIdentityV3();
+    await recordDailyLogin();
 
     setPhase('ready');
     } catch (err) {
@@ -59,11 +62,12 @@ useEffect(() => {
         return;
         }
 
-        await initializeDeviceIdentityV3();
+    await initializeDeviceIdentityV3();
+    await recordDailyLogin();
 
-        if (mounted) {
-        setPhase('ready');
-        }
+    if (mounted) {
+    setPhase('ready');
+    }
     } catch (err) {
         if (!mounted) return;
 

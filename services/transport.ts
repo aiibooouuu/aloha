@@ -20,6 +20,7 @@ export type TransportState =
 | 'disconnected'
 | 'connecting'
 | 'connected'
+| 'registering'
 | 'closing';
 
 export type TransportMessage = {
@@ -48,6 +49,14 @@ private state: TransportState =
     'disconnected';
 
 private readonly options: TransportOptions;
+private registrationTimer: ReturnType<typeof setTimeout> | null = null;
+
+private clearRegistrationTimer(): void {
+  if (this.registrationTimer) {
+    clearTimeout(this.registrationTimer);
+    this.registrationTimer = null;
+  }
+}
 
 constructor(
     options: TransportOptions,
@@ -79,47 +88,48 @@ connect(): void {
     this.socket = socket;
 
     socket.onopen = () => {
-        if (
-        this.socket !== socket
-        ) {
-        return;
-        }
+        if (this.socket !== socket) return;
 
         try {
-        if (
-            this.options.peerId
-        ) {
+            if (!this.options.peerId) {
+            this.setState('connected');
+            console.log('[Aloha] WebSocket connected:', this.options.url);
+            return;
+            }
+
+            this.setState('registering');
+
             socket.send(
             JSON.stringify({
                 type: 'register',
                 payload: {
-                peerId:
-                    this.options.peerId,
+                peerId: this.options.peerId,
                 },
             }),
             );
-        }
 
-        this.setState(
-            'connected',
-        );
+            this.registrationTimer = setTimeout(() => {
+            if (
+                this.socket !== socket ||
+                this.state !== 'registering'
+            ) {
+                return;
+            }
 
-        console.log(
-            '[Aloha] WebSocket connected:',
-            this.options.url,
-        );
+            this.handleError(
+                new Error('Relay registration timed out.'),
+            );
+
+            this.closeSocket(socket);
+            }, 10000);
         } catch (error) {
-        this.handleError(
+            this.handleError(
             error instanceof Error
-            ? error
-            : new Error(
-                'Failed to register WebSocket connection.',
-                ),
-        );
+                ? error
+                : new Error('Failed to register WebSocket connection.'),
+            );
 
-        this.closeSocket(
-            socket,
-        );
+            this.closeSocket(socket);
         }
     };
 
@@ -305,7 +315,52 @@ private handleMessage(
         'Received an invalid transport message.',
         );
     }
+    if (parsed.type === 'registered') {
+        const payload = parsed.payload as { peerId?: unknown };
 
+        if (
+            this.state !== 'registering' ||
+            payload.peerId !== this.options.peerId
+        ) {
+            this.handleError(
+            new Error('Received an unexpected relay registration acknowledgement.'),
+            );
+
+            if (this.socket) {
+            this.closeSocket(this.socket);
+            }
+
+            return;
+        }
+
+        this.clearRegistrationTimer();
+        this.setState('connected');
+
+        console.log(
+            '[Aloha] Relay registration confirmed:',
+            payload.peerId,
+        );
+
+        return;
+        }
+
+        if (parsed.type === 'error' && this.state === 'registering') {
+        const payload = parsed.payload as { message?: unknown };
+
+        this.handleError(
+            new Error(
+            typeof payload.message === 'string'
+                ? payload.message
+                : 'Relay registration failed.',
+            ),
+        );
+
+        if (this.socket) {
+            this.closeSocket(this.socket);
+        }
+
+        return;
+    }
     this.options.onMessage?.(
         parsed,
     );

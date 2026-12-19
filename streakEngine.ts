@@ -25,32 +25,41 @@ return [...records].sort((a, b) => a.date.localeCompare(b.date));
  * by default.
  */
 export function calculateCurrentStreak(
-records: DailyRecord[],
-today = getLocalDateKey(),
-): number {
-const recordMap = new Map(
-    records.map((record) => [record.date, record]),
-);
+    records: DailyRecord[],
+    today = getLocalDateKey(),
+    ): number {
+    const recordMap = new Map(
+        records.map((record) => [record.date, record]),
+    );
 
-let streak = 0;
-let cursor = today;
+    const todayRecord = recordMap.get(today);
 
-while (true) {
-    const record = recordMap.get(cursor);
+    // If today hasn't been earned yet, keep yesterday's streak alive.
+    let cursor = today;
 
-    if (!record || !isCompleted(record)) {
-    break;
+    if (!todayRecord || !isCompleted(todayRecord)) {
+        const yesterday = new Date(`${today}T00:00:00`);
+        yesterday.setDate(yesterday.getDate() - 1);
+        cursor = getLocalDateKey(yesterday);
     }
 
-    streak += 1;
+    let streak = 0;
 
-    const previousDate = new Date(`${cursor}T00:00:00`);
-    previousDate.setDate(previousDate.getDate() - 1);
+    while (true) {
+        const record = recordMap.get(cursor);
 
-    cursor = getLocalDateKey(previousDate);
-}
+        if (!record || !isCompleted(record)) {
+        break;
+        }
 
-return streak;
+        streak += 1;
+
+        const previousDate = new Date(`${cursor}T00:00:00`);
+        previousDate.setDate(previousDate.getDate() - 1);
+        cursor = getLocalDateKey(previousDate);
+    }
+
+    return streak;
 }
 
 /**

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
 Animated,
 Pressable,
-SafeAreaView,
+
 ScrollView,
 StyleSheet,
 Text,
@@ -26,7 +26,7 @@ Upload,
 UserRound,
 } from 'lucide-react-native';
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
-
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/contexts/theme-context';
 import { type ThemeTokens, fonts } from '@/constants/theme';
 import { adjustColor } from '@/components/ClaySurface';

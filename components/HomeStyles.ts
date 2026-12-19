@@ -10,7 +10,7 @@ export function createStyles(t: ThemeTokens) {
 
     content: {
       paddingHorizontal: 20,
-      paddingTop: 14,
+      paddingTop: 26,
       paddingBottom: 160,
     },
 

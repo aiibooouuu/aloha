@@ -182,26 +182,27 @@ export async function addFriendRequest(
   const existingIndex = state.requests.findIndex(
     (entry) =>
       entry.id === request.id ||
-      entry.peerId === request.peerId,
+      (
+        request.direction === 'incoming' &&
+        entry.direction === 'incoming' &&
+        entry.peerId === request.peerId
+      ),
   );
 
+  const requests = [...state.requests];
+
   if (existingIndex >= 0) {
-    const requests = [...state.requests];
     requests[existingIndex] = request;
-
-    await saveFriendsState({
-      ...state,
-      requests,
-    });
-
-    return;
+  } else {
+    requests.push(request);
   }
 
   await saveFriendsState({
     ...state,
-    requests: [...state.requests, request],
+    requests,
   });
 }
+
 
 export async function removeFriendRequest(
   requestId: string,
