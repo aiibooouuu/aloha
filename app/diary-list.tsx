@@ -2,12 +2,12 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
 ActivityIndicator,
 Pressable,
-SafeAreaView,
 ScrollView,
 StyleSheet,
 Text,
 View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
 ArrowLeft,
 ChevronRight,
@@ -300,7 +300,7 @@ const olderEntries = entries.slice(1);
 const latestMood = latestEntry?.mood ? getMood(latestEntry.mood) : null;
 
 return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={["top"]} style={styles.safeArea}>
     <DiaryListPixelBackdrop surfaceColor={tokens.surface} />
 
     <ScrollView
@@ -636,7 +636,7 @@ return StyleSheet.create({
 
     content: {
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 18,
     paddingBottom: 40,
     },
 

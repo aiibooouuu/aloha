@@ -5,13 +5,13 @@ Animated,
 KeyboardAvoidingView,
 Platform,
 Pressable,
-SafeAreaView,
 ScrollView,
 StyleSheet,
 Text,
 TextInput,
 View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
 ArrowLeft,
 BookOpen,
@@ -413,7 +413,7 @@ const opacity = entrance.interpolate({
 
 if (isLoading) {
     return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={["top"]} style={styles.safeArea}>
         <DiaryPixelBackdrop surfaceColor={tokens.surface} />
         <View style={styles.loading}>
         <ActivityIndicator size="small" color={tokens.action} />
@@ -424,7 +424,7 @@ if (isLoading) {
 }
 
 return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={["top"]} style={styles.safeArea}>
     <DiaryPixelBackdrop surfaceColor={tokens.surface} />
 
     <KeyboardAvoidingView
@@ -819,7 +819,7 @@ return StyleSheet.create({
 
     content: {
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 18,
     paddingBottom: 40,
     },
 

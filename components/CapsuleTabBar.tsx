@@ -29,6 +29,9 @@ import { type ThemeTokens, fonts } from '@/constants/theme';
 import { useNotifications } from '@/contexts/notification-context';
 import { getUnreadSendCount } from '@/storage/inbox';
 import { useRouter } from 'expo-router';
+import { getUserProfile, type UserProfile } from '@/storage/profile';
+import CityFriendModals from '@/components/city/controls/CityFriendModals';
+import { useFriendsManagementContext } from '@/contexts/friends-management-context';
 
 const TAB_ITEMS = [
   { route: 'index', label: 'Home', icon: House },
@@ -74,7 +77,9 @@ export default function CapsuleTabBar({
   const { tokens } = useTheme();
   const router = useRouter();
   const { unreadSendVersion } = useNotifications();
+  const management = useFriendsManagementContext();
 
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [totalUnreadSends, setTotalUnreadSends] = useState(0);
 
   const styles = React.useMemo(
@@ -92,6 +97,20 @@ export default function CapsuleTabBar({
           duration: 160,
         });
   }, [isMenuOpen, openProgress]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    getUserProfile()
+      .then((value) => {
+        if (!cancelled) setProfile(value);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,8 +154,14 @@ export default function CapsuleTabBar({
     id: (typeof ADD_MENU_ITEMS)[number]['id'],
   ) => {
     closeMenu();
+
     if (id === 'add-diary-entry') {
       router.push('/diary');
+      return;
+    }
+
+    if (id === 'add-friend') {
+      management.openAddFriend();
     }
   };
 
@@ -300,6 +325,8 @@ export default function CapsuleTabBar({
           </Pressable>
         </Pressable>
       </Modal>
+
+      <CityFriendModals m={management} profile={profile} />
     </View>
   );
 }
