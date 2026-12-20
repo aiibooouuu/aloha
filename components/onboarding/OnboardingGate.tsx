@@ -25,6 +25,9 @@ const prepareApp = useCallback(async () => {
     setError('');
 
     try {
+    // Ensure the permanent cryptographic identity exists first.
+    await initializeDeviceIdentityV3();
+
     const profile = await getUserProfile();
 
     if (!profile) {
@@ -32,9 +35,6 @@ const prepareApp = useCallback(async () => {
         return;
     }
 
-    // Reuse an existing valid V3 identity or create one if absent.
-    // Invalid existing identities are never silently replaced.
-    await initializeDeviceIdentityV3();
     await recordDailyLogin();
 
     setPhase('ready');
@@ -49,43 +49,8 @@ const prepareApp = useCallback(async () => {
 }, []);
 
 useEffect(() => {
-    let mounted = true;
-
-    const initialize = async () => {
-    try {
-        const profile = await getUserProfile();
-
-        if (!mounted) return;
-
-        if (!profile) {
-        setPhase('onboarding');
-        return;
-        }
-
-    await initializeDeviceIdentityV3();
-    await recordDailyLogin();
-
-    if (mounted) {
-    setPhase('ready');
-    }
-    } catch (err) {
-        if (!mounted) return;
-
-        setError(
-        err instanceof Error
-            ? err.message
-            : 'Could not initialize your device identity.',
-        );
-        setPhase('error');
-    }
-    };
-
-    void initialize();
-
-    return () => {
-    mounted = false;
-    };
-}, []);
+    void prepareApp();
+}, [prepareApp]);
 
 const handleOnboardingComplete = () => {
     void prepareApp();

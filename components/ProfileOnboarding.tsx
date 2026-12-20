@@ -19,7 +19,7 @@ import { saveUserProfile } from '@/storage/profile';
 import { BLACK, C, WHITE, mix, useReduceMotion } from '@/components/onboarding/shared';
 import { Clay, HeroBackground, Logo, logoHeight } from '@/components/onboarding/Clay';
 import CharacterGroup, { STAGE_RATIO } from '@/components/onboarding/CharacterGroup';
-
+import { getDeviceIdentityV3 } from '@/crypto/deviceIdentityV3';
 type ProfileOnboardingProps = {
 /** Receives the saved nickname so the tour can greet the user by name. */
 onComplete: (nickname: string) => void;
@@ -93,11 +93,14 @@ const [error, setError] = useState('');
 const pop = useRef(new Animated.Value(1)).current;
 const bubblePop = useRef(new Animated.Value(1)).current;
 const diceSpin = useRef(new Animated.Value(0)).current;
-
+const [username, setUsername] = useState('');
 const greeting = getGreeting();
 const trimmed = name.trim();
-const avatarName = trimmed || 'aloha';
-const canContinue = trimmed.length > 0 && !saving;
+const avatarName = username || 'aloha';
+const canContinue =
+    trimmed.length > 0 &&
+    username.length > 0 &&
+    !saving;
 const bubbleText = trimmed
     ? `hi ${trimmed.length > 9 ? trimmed.slice(0, 9) + '…' : trimmed}~`
     : 'hello~';
@@ -107,6 +110,35 @@ useEffect(() => {
     pop.setValue(0.9);
     Animated.spring(pop, { toValue: 1, friction: 5, tension: 150, useNativeDriver: true }).start();
 }, [avatarName, pop, reduceMotion]);
+    useEffect(() => {
+        let cancelled = false;
+
+        const loadUsername = async () => {
+            try {
+            const identity = await getDeviceIdentityV3();
+
+            if (!identity) {
+                throw new Error('Device identity is unavailable.');
+            }
+
+            if (!cancelled) {
+                setUsername(identity.deviceId);
+            }
+            } catch (error) {
+            console.error('Failed to load Aloha username:', error);
+
+            if (!cancelled) {
+                setError('Could not load your Aloha identity. Please try again.');
+            }
+            }
+        };
+
+        loadUsername();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
 useEffect(() => {
     if (reduceMotion) return;
@@ -121,18 +153,26 @@ useEffect(() => {
 
 const handleContinue = async () => {
     if (!trimmed) {
-    setError('Type a nickname to continue.');
-    return;
+        setError('Type a nickname to continue.');
+        return;
     }
+
+    if (!username) {
+        setError('Your Aloha identity is still loading. Please try again.');
+        return;
+    }
+
     try {
-    setSaving(true);
-    setError('');
-    await saveUserProfile(trimmed);
-    onComplete(trimmed);
-    } catch {
-    setError("Couldn't save your nickname. Try again.");
+        setSaving(true);
+        setError('');
+
+        await saveUserProfile(trimmed, username);
+        onComplete(trimmed);
+    } catch (error) {
+        console.error('Failed to save profile:', error);
+        setError("Couldn't save your nickname. Try again.");
     } finally {
-    setSaving(false);
+        setSaving(false);
     }
 };
 
@@ -242,7 +282,7 @@ return (
 
             <Text style={styles.title}>what should we call you?</Text>
             <Text style={styles.description}>
-            Your character is shaped from your name. Every single one is unique.
+                Your character is generated from your permanent Aloha identity. Your nickname can change anytime.            
             </Text>
 
             <Clay

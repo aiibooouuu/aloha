@@ -1329,7 +1329,7 @@ return StyleSheet.create({
 
     content: {
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 30,
     paddingBottom: 70,
     },
 });

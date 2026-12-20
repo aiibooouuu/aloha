@@ -60,6 +60,7 @@ import {
 
 import { clearAuthSession } from '@/storage/session';
 import { authenticateRestoredDevice } from '@/services/authService';
+import { restoreUserProfile } from '@/storage/profile';
 // --------------------------------------------------
 // Types
 // --------------------------------------------------
@@ -224,31 +225,34 @@ async function restoreLocalData(
   payload: BackupPayload,
   recoveryPhrase: string,
 ): Promise<void> {
-  // Restore profile.
+  // 1. Restore the original cryptographic device identity first.
+  await restoreDeviceIdentityV3(payload.identity);
+
+  // 2. Restore the profile while preserving legacy Blobatar seeds.
   if (payload.profile === null) {
     await AsyncStorage.removeItem(STORAGE_KEYS.profile);
   } else {
-    await AsyncStorage.setItem(
-      STORAGE_KEYS.profile,
-      JSON.stringify(payload.profile),
-    );
+    await restoreUserProfile({
+      ...payload.profile,
+      // Older backups don't contain a username.
+      // Associate them with the identity being restored.
+      username:
+        payload.profile.username ?? payload.identity.deviceId,
+    });
   }
 
-  // Restore private user data.
+  // 3. Restore private user data.
   await restoreDiaryEntries(payload.diaryEntries);
 
   await restoreDailyHistory(payload.dailyHistory);
 
-  // Restore friendship information.
+  // 4. Restore friendship information.
   await restoreFriends(payload.friends);
 
-  // Restore application preferences.
+  // 5. Restore application preferences.
   await restoreBackupPreferences(payload.preferences);
 
-  // Restore original cryptographic device identity.
-  await restoreDeviceIdentityV3(payload.identity);
-
-  // Restore credentials derived from the recovery phrase.
+  // 6. Restore credentials derived from the recovery phrase.
   await saveBackupEncryptionKey(
     deriveBackupEncryptionKey(recoveryPhrase),
   );

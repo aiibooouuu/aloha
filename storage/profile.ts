@@ -9,42 +9,60 @@ import {
 
 export type UserProfile = {
   name: string;
+  username?: string;
   avatarSeed: string;
   createdAt: string;
 };
 
-export async function getUserProfile(): Promise<UserProfile | null> {
-  const profile = await getStorageItem<UserProfile>(
-    STORAGE_KEYS.profile,
-  );
+function isValidProfile(value: unknown): value is UserProfile {
+  if (!value || typeof value !== 'object') return false;
 
-  if (
-    !profile ||
-    typeof profile.name !== 'string' ||
-    typeof profile.avatarSeed !== 'string' ||
-    typeof profile.createdAt !== 'string'
-  ) {
-    return null;
-  }
+  const profile = value as Partial<UserProfile>;
+
+  return (
+    typeof profile.name === 'string' &&
+    profile.name.trim().length > 0 &&
+    (profile.username === undefined ||
+      (typeof profile.username === 'string' &&
+        profile.username.trim().length > 0)) &&
+    typeof profile.avatarSeed === 'string' &&
+    profile.avatarSeed.trim().length > 0 &&
+    typeof profile.createdAt === 'string' &&
+    !Number.isNaN(Date.parse(profile.createdAt))
+  );
+}
+
+export async function getUserProfile(): Promise<UserProfile | null> {
+  const profile = await getStorageItem<unknown>(STORAGE_KEYS.profile);
+
+  if (!isValidProfile(profile)) return null;
 
   return profile;
 }
 
 export async function saveUserProfile(
   name: string,
+  username: string,
 ): Promise<UserProfile> {
   const normalizedName = name.trim();
+  const stableUsername = username.trim();
 
   if (!normalizedName) {
     throw new Error('Please enter a nickname.');
+  }
+
+  if (!stableUsername) {
+    throw new Error('A stable Aloha username is required.');
   }
 
   const existingProfile = await getUserProfile();
 
   const profile: UserProfile = {
     name: normalizedName,
-    avatarSeed: existingProfile?.avatarSeed || normalizedName,
-    createdAt: existingProfile?.createdAt || new Date().toISOString(),
+    username: existingProfile?.username ?? stableUsername,
+    avatarSeed: existingProfile?.avatarSeed ?? stableUsername,
+    createdAt:
+      existingProfile?.createdAt ?? new Date().toISOString(),
   };
 
   await setStorageItem(STORAGE_KEYS.profile, profile);
@@ -52,23 +70,10 @@ export async function saveUserProfile(
   return profile;
 }
 
-/**
- * Restores the exact profile saved in a backup.
- * Preserves the original avatar seed and creation timestamp.
- * Storage errors are allowed to propagate to the restore coordinator.
- */
 export async function restoreUserProfile(
   profile: UserProfile,
 ): Promise<void> {
-  if (
-    !profile ||
-    typeof profile.name !== 'string' ||
-    !profile.name.trim() ||
-    typeof profile.avatarSeed !== 'string' ||
-    !profile.avatarSeed.trim() ||
-    typeof profile.createdAt !== 'string' ||
-    Number.isNaN(Date.parse(profile.createdAt))
-  ) {
+  if (!isValidProfile(profile)) {
     throw new Error('Invalid backup profile data.');
   }
 
@@ -76,6 +81,7 @@ export async function restoreUserProfile(
     STORAGE_KEYS.profile,
     JSON.stringify({
       name: profile.name,
+      ...(profile.username ? { username: profile.username } : {}),
       avatarSeed: profile.avatarSeed,
       createdAt: profile.createdAt,
     }),

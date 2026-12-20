@@ -10,7 +10,7 @@ export function createStyles(t: ThemeTokens) {
 
     content: {
       paddingHorizontal: 20,
-      paddingTop: 26,
+      paddingTop: 18,
       paddingBottom: 160,
     },
 
@@ -86,11 +86,12 @@ export function createStyles(t: ThemeTokens) {
       borderColor: 'rgba(0,0,0,0.28)',
     },
 
+    // Slimmer switcher: 42px tall, smaller medium-weight labels.
     modeToggleTrack: {
-      marginTop: 22,
-      height: 48,
-      padding: 4,
-      borderRadius: 24,
+      marginTop: 18,
+      height: 58,
+      padding: 5,
+      borderRadius: 29,
       backgroundColor: t.bgNav,
       borderWidth: 1,
       borderColor: 'rgba(255,255,255,0.06)',
@@ -99,19 +100,20 @@ export function createStyles(t: ThemeTokens) {
       overflow: 'hidden',
 
       shadowColor: '#000',
-      shadowOpacity: 0.38,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 5 },
-      elevation: 7,
+      shadowOpacity: 0.3,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 5,
     },
 
+    // Width and horizontal position are animated in HomeScreen.
     modeToggleActivePill: {
       position: 'absolute',
-      top: 4,
-      bottom: 4,
-      left: 4,
+      top: 5,
+      bottom: 5,
+      left: 5,
       width: '50%',
-      borderRadius: 20,
+      borderRadius: 24,
       overflow: 'hidden',
 
       shadowColor: '#000',
@@ -121,6 +123,7 @@ export function createStyles(t: ThemeTokens) {
       elevation: 4,
     },
 
+    // Kept for compatibility; the pill now slides with Animated instead.
     modeToggleActivePillRight: {
       left: '50%',
       marginLeft: -4,
@@ -128,12 +131,12 @@ export function createStyles(t: ThemeTokens) {
 
     modeToggleActiveGradient: {
       flex: 1,
-      borderRadius: 20,
+      borderRadius: 16,
     },
 
     modeOptionHit: {
       flex: 1,
-      minHeight: 40,
+      minHeight: 46,
       alignItems: 'center',
       justifyContent: 'center',
       zIndex: 2,
@@ -141,14 +144,16 @@ export function createStyles(t: ThemeTokens) {
 
     modeText: {
       color: t.highlight,
-      fontFamily: fonts.extrabold,
-      fontSize: 18,
+      fontFamily: fonts.bold,
+      fontSize: 15,
+      letterSpacing: 1.8,
     },
 
     modeTextActive: {
       color: t.textPrimary,
       fontFamily: fonts.extrabold,
-      fontSize: 18,
+      fontSize: 15,
+      letterSpacing: 1.8,
     },
 
     metricsRow: {
@@ -279,8 +284,10 @@ export function createStyles(t: ThemeTokens) {
       flexShrink: 0,
     },
 
+    // flexShrink lets long titles and subtitles wrap instead of clipping.
     contextBody: {
       flex: 1,
+      flexShrink: 1,
     },
 
     contextEyebrow: {
@@ -305,7 +312,7 @@ export function createStyles(t: ThemeTokens) {
     },
 
     sectionHeader: {
-      marginTop: 28,
+      marginTop: 24,
       flexDirection: 'row',
       alignItems: 'flex-end',
       justifyContent: 'space-between',
@@ -321,7 +328,7 @@ export function createStyles(t: ThemeTokens) {
     sectionTitle: {
       color: t.textPrimary,
       fontFamily: fonts.bold,
-      fontSize: 19,
+      fontSize: 22,
       marginTop: 4,
     },
 
@@ -333,13 +340,13 @@ export function createStyles(t: ThemeTokens) {
 
     checklist: {
       marginTop: 12,
-      gap: 8,
+      gap: 7,
     },
 
     checkItem: {
-      minHeight: 64,
-      borderRadius: 18,
-      paddingHorizontal: 14,
+      minHeight: 54,
+      borderRadius: 16,
+      paddingHorizontal: 12,
       backgroundColor: t.surface,
       borderWidth: 1,
       borderColor: t.borderMuted,
@@ -352,9 +359,9 @@ export function createStyles(t: ThemeTokens) {
     },
 
     checkbox: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
       borderWidth: 1.5,
       borderColor: t.borderMuted,
       alignItems: 'center',
@@ -377,9 +384,11 @@ export function createStyles(t: ThemeTokens) {
       fontSize: 14,
     },
 
+    // Completed tasks are muted (the whole row is also dimmed in HomeScreen),
+    // not struck through.
     checkTitleCompleted: {
       color: t.highlight,
-      textDecorationLine: 'line-through',
+      textDecorationLine: 'none',
     },
 
     // Now only ever holds WeightDots — no time/meta text renders here
@@ -388,7 +397,7 @@ export function createStyles(t: ThemeTokens) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      marginTop: 4,
+      marginTop: 3,
     },
 
     weightDots: {
@@ -516,7 +525,7 @@ export function createStyles(t: ThemeTokens) {
 
     weekDayText: {
       color: t.highlight,
-      fontSize: 8,
+      fontSize: 9,
       fontWeight: '700',
     },
 

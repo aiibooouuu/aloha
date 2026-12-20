@@ -89,14 +89,24 @@ function validateIdentity(identity: unknown): boolean {
   }
 }
 
-function validateProfile(profile: unknown): boolean {
+function validateProfile(
+  profile: unknown,
+  deviceId: string,
+): boolean {
   if (profile === null) return true;
   if (!isRecord(profile)) return false;
 
   return (
     typeof profile.name === 'string' &&
     isNonEmptyString(profile.avatarSeed) &&
-    isIsoDate(profile.createdAt)
+    isIsoDate(profile.createdAt) &&
+    (
+      profile.username === undefined ||
+      (
+        isNonEmptyString(profile.username) &&
+        profile.username === deviceId
+      )
+    )
   );
 }
 
@@ -210,7 +220,10 @@ export function validateBackupPayload(
     value.schemaVersion !== 1 ||
     !isIsoDate(value.createdAt) ||
     !validateIdentity(value.identity) ||
-    !validateProfile(value.profile) ||
+    !validateProfile(
+      value.profile,
+      (value.identity as { deviceId: string }).deviceId,
+    ) ||
     !validateDiaryEntries(value.diaryEntries) ||
     !validateDailyHistory(value.dailyHistory) ||
     !validateFriends(value.friends)

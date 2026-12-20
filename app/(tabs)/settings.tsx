@@ -3,7 +3,7 @@ import {
 Animated,
 Modal,
 Pressable,
-
+TextInput,
 ScrollView,
 StyleSheet,
 Text,
@@ -12,21 +12,16 @@ View,
 import {
 ChevronRight,
 Database,
-Download,
 Eye,
 Info,
-KeyRound,
 Moon,
 Settings2,
 ShieldCheck,
-Smartphone,
 Sun,
 SunMoon,
 Upload,
-UserRound,
 X,
 Check,
-SlidersHorizontal,
 } from 'lucide-react-native';
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 import SeasonalParticleLayer from '@/components/SeasonalParticleLayer';
@@ -42,6 +37,8 @@ type SeasonalThemeId,
 type ThemeTokens,
 fonts,
 } from '@/constants/theme';
+import { getDeviceIdentityV3 } from '@/crypto/deviceIdentityV3';
+import { saveUserProfile } from '@/storage/profile';
 /* -------------------------------------------------------------------------- */
 /*  Subtle Pixelated Background Texture (Matches Home, Friends, Plan & Diary) */
 /* -------------------------------------------------------------------------- */
@@ -735,6 +732,155 @@ return (
 );
 }
 
+
+type InfoSection = {
+  heading: string;
+  body: string;
+};
+
+function SettingsInfoModal({
+  visible,
+  onClose,
+  title,
+  subtitle,
+  sections,
+  tokens,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle: string;
+  sections: InfoSection[];
+  tokens: ThemeTokens;
+}) {
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: 'rgba(0,0,0,0.68)',
+          justifyContent: 'center',
+          alignItems: 'center',
+          paddingHorizontal: 18,
+          paddingVertical: 30,
+        }}
+      >
+        <View
+          style={{
+            width: '100%',
+            maxWidth: 460,
+            maxHeight: '86%',
+            overflow: 'hidden',
+            borderRadius: 25,
+            backgroundColor: tokens.surface,
+            borderWidth: 1,
+            borderColor: tokens.borderMuted,
+            borderBottomWidth: 4,
+            borderBottomColor: adjustColor(tokens.surface, -12),
+          }}
+        >
+          <View
+            style={{
+              paddingHorizontal: 19,
+              paddingTop: 19,
+              paddingBottom: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              borderBottomWidth: 1,
+              borderBottomColor: adjustColor(tokens.surface, -7),
+            }}
+          >
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text
+                style={{
+                  color: tokens.textPrimary,
+                  fontSize: 20,
+                  fontFamily: fonts.bold,
+                }}
+              >
+                {title}
+              </Text>
+              <Text
+                style={{
+                  color: tokens.borderMuted,
+                  fontSize: 11,
+                  lineHeight: 16,
+                  fontFamily: fonts.medium,
+                  marginTop: 3,
+                }}
+              >
+                {subtitle}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Close ${title}`}
+              hitSlop={10}
+              onPress={onClose}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: adjustColor(tokens.surface, -8),
+                borderWidth: 1,
+                borderColor: tokens.borderMuted,
+              }}
+            >
+              <X size={19} color={tokens.textPrimary} />
+            </Pressable>
+          </View>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ padding: 17, paddingBottom: 22 }}
+          >
+            {sections.map((section, index) => (
+              <View
+                key={section.heading}
+                style={{
+                  paddingVertical: 13,
+                  borderBottomWidth: index === sections.length - 1 ? 0 : 1,
+                  borderBottomColor: adjustColor(tokens.surface, -7),
+                }}
+              >
+                <Text
+                  style={{
+                    color: tokens.textPrimary,
+                    fontSize: 13,
+                    fontFamily: fonts.bold,
+                    marginBottom: 5,
+                  }}
+                >
+                  {section.heading}
+                </Text>
+                <Text
+                  style={{
+                    color: tokens.borderMuted,
+                    fontSize: 11.5,
+                    lineHeight: 18,
+                    fontFamily: fonts.medium,
+                  }}
+                >
+                  {section.body}
+                </Text>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /*  MAIN SETTINGS SCREEN                                                      */
 /* -------------------------------------------------------------------------- */
@@ -751,9 +897,14 @@ const styles = useMemo(() => createStyles(tokens), [tokens]);
 
 const [presenceVisible, setPresenceVisible] = useState(true);
 const [appearanceOpen, setAppearanceOpen] = useState(false);
+const [infoModal, setInfoModal] = useState<'privacy' | 'about' | 'data' | null>(null);
 const [profile, setProfile] = useState<UserProfile | null>(null);
 const router = useRouter();
-
+const [profileOpen, setProfileOpen] = useState(false);
+const [profileName, setProfileName] = useState('');
+const [profileUsername, setProfileUsername] = useState('');
+const [profileSaving, setProfileSaving] = useState(false);
+const [profileError, setProfileError] = useState('');
 useEffect(() => {
     let cancelled = false;
     getUserProfile().then((saved) => {
@@ -763,7 +914,70 @@ useEffect(() => {
     cancelled = true;
     };
 }, []);
+const openProfileEditor = async () => {
+  try {
+    setProfileError('');
 
+    const [savedProfile, identity] = await Promise.all([
+      getUserProfile(),
+      getDeviceIdentityV3(),
+    ]);
+
+    if (!identity) {
+      setProfileError('Your Aloha identity is unavailable.');
+      return;
+    }
+
+    setProfile(savedProfile);
+    setProfileName(savedProfile?.name ?? '');
+    setProfileUsername(
+      savedProfile?.username ?? identity.deviceId,
+    );
+
+    setProfileOpen(true);
+  } catch (error) {
+    console.error('Could not open profile editor:', error);
+    setProfileError('Could not load your profile.');
+  }
+};
+
+const saveProfileChanges = async () => {
+  const normalizedName = profileName.trim();
+
+  if (!normalizedName) {
+    setProfileError('Please enter a nickname.');
+    return;
+  }
+
+  try {
+    setProfileSaving(true);
+    setProfileError('');
+
+    const identity = await getDeviceIdentityV3();
+
+    if (!identity) {
+      throw new Error('Your Aloha identity is unavailable.');
+    }
+
+    const updatedProfile = await saveUserProfile(
+      normalizedName,
+      identity.deviceId,
+    );
+
+    setProfile(updatedProfile);
+    setProfileUsername(updatedProfile.username ?? identity.deviceId);
+    setProfileOpen(false);
+  } catch (error) {
+    console.error('Could not save profile:', error);
+    setProfileError(
+      error instanceof Error
+        ? error.message
+        : 'Could not save your profile.',
+    );
+  } finally {
+    setProfileSaving(false);
+  }
+};
 return (
     <SafeAreaView style={styles.safeArea}>
     <SettingsPixelBackdrop surfaceColor={tokens.surface} />
@@ -784,24 +998,39 @@ return (
         </View>
         </View>
 
-        {/* ---------------- 2. PROFILE CARD ---------------- */}
-        <View style={styles.profileCard}>
-        <View style={styles.profileAvatar}>
-            <BlobatarAvatar
-            name={profile?.avatarSeed ?? profile?.name ?? 'Aloha'}
-            size={44}
+                {/* ---------------- 2. PROFILE CARD ---------------- */}
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit your profile"
+            onPress={openProfileEditor}
+            style={({ pressed }) => [
+                styles.profileCard,
+                pressed && { opacity: 0.82 },
+            ]}
+            >
+            <View style={styles.profileAvatar}>
+                <BlobatarAvatar
+                name={profile?.avatarSeed ?? profile?.name ?? 'Aloha'}
+                size={44}
+                />
+            </View>
+
+            <View style={styles.profileCopy}>
+                <Text style={styles.profileName}>
+                {profile?.name ?? 'Your profile'}
+                </Text>
+
+                <Text style={styles.profileId}>
+                {'Your permanent identity'}
+                </Text>
+            </View>
+
+            <ChevronRight
+                size={19}
+                strokeWidth={2.2}
+                color={tokens.borderMuted}
             />
-        </View>
-
-        <View style={styles.profileCopy}>
-            <Text style={styles.profileName}>
-            {profile?.name ?? 'Your profile'}
-            </Text>
-            <Text style={styles.profileId}>Identity stays on this device</Text>
-        </View>
-
-        <ChevronRight size={19} strokeWidth={2.2} color={tokens.borderMuted} />
-        </View>
+        </Pressable>
 
         {/* ---------------- 3. PERSONALIZE (THEME SLIDER AT THE TOP FOR EASY ACCESS) ---------------- */}
         <SettingsSection title="PERSONALIZE">
@@ -815,18 +1044,6 @@ return (
             value="Customize"
         />
 
-        <SettingRow
-            icon={
-            <SlidersHorizontal
-                size={18}
-                strokeWidth={2.1}
-                color={tokens.highlight}
-            />
-            }
-            title="Habits & priorities"
-            description="Choose what contributes to your score"
-            isLast
-        />
         </SettingsSection>
 
         {/* ---------------- 4. PRIVACY (WITH CUSTOM CLAY SLIDER TOGGLE) ---------------- */}
@@ -855,34 +1072,15 @@ return (
             />
             }
             title="Privacy controls"
-            description="Control visibility per friend"
+            description="See what Aloha accesses and shares"
+            onPress={() => setInfoModal('privacy')}
             isLast
         />
         </SettingsSection>
 
-        {/* ---------------- 5. ACCOUNT ---------------- */}
-        <SettingsSection title="ACCOUNT">
-        <SettingRow
-            icon={
-            <UserRound size={18} strokeWidth={2.1} color={tokens.highlight} />
-            }
-            title="Profile"
-            description="Name, picture and identity"
-            isLast
-        />
-        </SettingsSection>
 
         {/* ---------------- 6. SECURITY ---------------- */}
         <SettingsSection title="SECURITY">
-        <SettingRow
-            icon={
-            <KeyRound size={18} strokeWidth={2.1} color={tokens.highlight} />
-            }
-            title="PIN & biometrics"
-            description="Protect access to Aloha"
-            value="Enabled"
-        />
-
         <SettingRow
         icon={
             <Upload size={18} strokeWidth={2.1} color={tokens.highlight} />
@@ -890,20 +1088,9 @@ return (
         title="Backup & restore"
         description="Encrypted backup and identity recovery"
         onPress={() => router.push('/backup')}
+        isLast
         />
 
-        <SettingRow
-            icon={
-            <Smartphone
-                size={18}
-                strokeWidth={2.1}
-                color={tokens.highlight}
-            />
-            }
-            title="Connected devices"
-            description="Restore your identity on a new device"
-            isLast
-        />
         </SettingsSection>
 
         {/* ---------------- 7. ABOUT ---------------- */}
@@ -911,7 +1098,8 @@ return (
         <SettingRow
             icon={<Info size={18} strokeWidth={2.1} color={tokens.highlight} />}
             title="About Aloha"
-            description="How Aloha works and what it stores"
+            description="What Aloha is and how it works"
+            onPress={() => setInfoModal('about')}
         />
 
         <SettingRow
@@ -919,16 +1107,10 @@ return (
             <Database size={18} strokeWidth={2.1} color={tokens.highlight} />
             }
             title="Data & privacy"
-            description="Local data, relay and privacy details"
+            description="Where your information lives and travels"
+            onPress={() => setInfoModal('data')}
         />
 
-        <SettingRow
-            icon={
-            <Download size={18} strokeWidth={2.1} color={tokens.highlight} />
-            }
-            title="Export data"
-            description="Create a manual data export"
-        />
         <View style={styles.versionRow}>
             <Text style={styles.versionLabel}>ALOHA</Text>
             <Text style={styles.versionValue}>Version 0.1.0</Text>
@@ -964,6 +1146,285 @@ return (
         onSelectSeason={setSeasonalTheme}
         tokens={tokens}
     />
+
+    <SettingsInfoModal
+      visible={infoModal === 'privacy'}
+      onClose={() => setInfoModal(null)}
+      title="Privacy controls"
+      subtitle="A clear look at the information Aloha uses and shares."
+      tokens={tokens}
+      sections={[
+        {
+          heading: 'Profile information',
+          body: 'Aloha stores your display name, permanent username, and avatar seed on this device. Your display name and public identity details may be shown to people you connect with.',
+        },
+        {
+          heading: 'Friends and connection activity',
+          body: 'When you use friend features, Aloha processes the identifiers and request information needed to find, request, and maintain connections. Presence and poke events may also be sent so the relevant friend can see that activity.',
+        },
+        {
+          heading: 'Device and network information',
+          body: 'Aloha uses its device identity and connection details to register with the relay and route activity to the right peer. Network services necessarily receive connection metadata such as IP address and timing.',
+        },
+        {
+          heading: 'Your choices',
+          body: 'The presence visibility control is currently a local UI toggle; it is not yet connected to persisted presence settings or relay behavior. This screen explains data flows and does not provide per-friend permission switches.',
+        },
+      ]}
+    />
+    <SettingsInfoModal
+      visible={infoModal === 'about'}
+      onClose={() => setInfoModal(null)}
+      title="About Aloha"
+      subtitle="A personal space for journaling, connection, and everyday moments."
+      tokens={tokens}
+      sections={[
+        {
+          heading: 'A space that stays personal',
+          body: 'Aloha brings together your diary, daily history, profile, and friend connections in one place.',
+        },
+        {
+          heading: 'Your identity',
+          body: 'Your permanent Aloha username is tied to your device cryptographic identity. Your display name can change without changing that identity or your Blobatar.',
+        },
+        {
+          heading: 'Backup and recovery',
+          body: 'You can create an encrypted backup and restore your Aloha data with your recovery phrase. Keep that phrase private: anyone who obtains it may be able to recover your backup.',
+        },
+        {
+          heading: 'Version',
+          body: 'Aloha 0.1.0',
+        },
+      ]}
+    />
+    <SettingsInfoModal
+      visible={infoModal === 'data'}
+      onClose={() => setInfoModal(null)}
+      title="Data & privacy"
+      subtitle="What is stored locally, what leaves your device, and how backup works."
+      tokens={tokens}
+      sections={[
+        {
+          heading: 'Stored on your device',
+          body: 'Your profile, diary entries, daily history, preferences, friend records, and cryptographic identity material are maintained locally. Private identity keys are kept in secure device storage.',
+        },
+        {
+        heading: 'Sent for connection features',
+        body: 'When you use online features, Aloha sends the identifiers, friend-request events, and presence events needed for those features. Relay infrastructure can observe connection and routing metadata. Private keys and shared secrets are not sent to the relay.',
+        },
+        {
+          heading: 'Encrypted backup',
+          body: 'Aloha encrypts backup data before uploading it. The backup service stores encrypted backup content; your recovery phrase is used locally to derive recovery material and is not uploaded as part of the backup.',
+        },
+        {
+          heading: 'Restore behavior',
+          body: 'Restoring a backup replaces the corresponding local Aloha data on the device. Make sure you trust the device and keep your recovery phrase somewhere private.',
+        },
+        {
+          heading: 'A note about network services',
+          body: 'Aloha relies on network infrastructure for relay and backup features. Those services may process operational metadata needed to provide connectivity, even when the content itself is encrypted.',
+        },
+      ]}
+    />
+
+    <Modal
+        visible={profileOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setProfileOpen(false)}
+        >
+        <View
+            style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.68)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 22,
+            }}
+        >
+            <View
+            style={{
+                width: '100%',
+                maxWidth: 420,
+                borderRadius: 26,
+                padding: 22,
+                backgroundColor: tokens.surface,
+                borderWidth: 1,
+                borderColor: tokens.borderMuted,
+                borderBottomWidth: 4,
+                borderBottomColor: adjustColor(tokens.surface, -12),
+            }}
+            >
+            <View
+                style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                }}
+            >
+                <Text
+                style={{
+                    color: tokens.textPrimary,
+                    fontSize: 21,
+                    fontFamily: fonts.bold,
+                }}
+                >
+                Your profile
+                </Text>
+
+                <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close profile editor"
+                onPress={() => setProfileOpen(false)}
+                hitSlop={10}
+                >
+                <X size={21} color={tokens.textPrimary} />
+                </Pressable>
+            </View>
+
+            <View style={{ alignItems: 'center', marginVertical: 24 }}>
+                <BlobatarAvatar
+                name={profile?.avatarSeed ?? profileUsername}
+                size={88}
+                />
+
+                <Text
+                style={{
+                    color: tokens.textPrimary,
+                    fontFamily: fonts.bold,
+                    fontSize: 17,
+                    marginTop: 12,
+                }}
+                >
+                {profileName.trim() || 'Your nickname'}
+                </Text>
+            </View>
+
+            <Text
+                style={{
+                color: tokens.textPrimary,
+                fontFamily: fonts.bold,
+                fontSize: 12,
+                marginBottom: 7,
+                }}
+            >
+                DISPLAY NAME
+            </Text>
+
+            <TextInput
+                value={profileName}
+                onChangeText={(value) => {
+                setProfileName(value);
+                setProfileError('');
+                }}
+                placeholder="Your nickname"
+                placeholderTextColor={tokens.borderMuted}
+                maxLength={24}
+                autoCapitalize="words"
+                autoCorrect={false}
+                style={{
+                minHeight: 52,
+                paddingHorizontal: 15,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: tokens.borderMuted,
+                backgroundColor: adjustColor(tokens.surface, -5),
+                color: tokens.textPrimary,
+                fontFamily: fonts.semibold,
+                fontSize: 16,
+                }}
+            />
+
+            <Text
+                style={{
+                color: tokens.textPrimary,
+                fontFamily: fonts.bold,
+                fontSize: 12,
+                marginTop: 20,
+                marginBottom: 7,
+                }}
+            >
+                PERMANENT ALOHA USERNAME
+            </Text>
+
+            <View
+                style={{
+                minHeight: 48,
+                justifyContent: 'center',
+                paddingHorizontal: 14,
+                borderRadius: 14,
+                backgroundColor: adjustColor(tokens.surface, -7),
+                borderWidth: 1,
+                borderColor: tokens.borderMuted,
+                }}
+            >
+                <Text
+                selectable
+                style={{
+                    color: tokens.borderMuted,
+                    fontFamily: fonts.semibold,
+                    fontSize: 12,
+                }}
+                >
+                {profileUsername}
+                </Text>
+            </View>
+
+            <Text
+                style={{
+                color: tokens.borderMuted,
+                fontFamily: fonts.medium,
+                fontSize: 11,
+                lineHeight: 16,
+                marginTop: 8,
+                }}
+            >
+                This username is permanent and cannot be changed.
+                Your character stays the same when you change your nickname.
+            </Text>
+
+            {!!profileError && (
+                <Text
+                accessibilityRole="alert"
+                style={{
+                    color: '#C65A5A',
+                    fontFamily: fonts.semibold,
+                    fontSize: 12,
+                    marginTop: 12,
+                }}
+                >
+                {profileError}
+                </Text>
+            )}
+
+            <Pressable
+                accessibilityRole="button"
+                disabled={profileSaving}
+                onPress={saveProfileChanges}
+                style={{
+                minHeight: 52,
+                marginTop: 22,
+                borderRadius: 16,
+                backgroundColor: tokens.action,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: profileSaving ? 0.65 : 1,
+                }}
+            >
+                <Text
+                style={{
+                    color: tokens.textPrimary,
+                    fontFamily: fonts.bold,
+                    fontSize: 15,
+                }}
+                >
+                {profileSaving ? 'Saving...' : 'Save changes'}
+                </Text>
+            </Pressable>
+            </View>
+        </View>
+        </Modal>
     </SafeAreaView>
 );
 }
