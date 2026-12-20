@@ -63,7 +63,7 @@ import BlobatarAvatar from '@/components/BlobatarAvatar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { consumeLoginStreakCelebration } from '@/storage/loginStreak';
 import type { LoginStreak } from '@/storage/loginStreak';
-
+import SeasonalParticleLayer from '@/components/SeasonalParticleLayer';
 /* -------------------------------------------------------------------------- */
 /*  Subtle Pixelated Background Texture                                       */
 /* -------------------------------------------------------------------------- */
@@ -202,7 +202,11 @@ function DashedScoreGauge({
 
 
 export default function HomeScreen() {
-  const { tokens } = useTheme();
+  const {
+    tokens,
+    seasonalTheme,
+    seasonalConfig,
+  } = useTheme();
   const styles = useMemo(() => createStyles(tokens), [tokens]);
   const local = useMemo(() => createLocalStyles(tokens), [tokens]);
 
@@ -240,7 +244,21 @@ export default function HomeScreen() {
   const [dailyRecords, setDailyRecords] = useState<DailyRecord[]>([]);
   const [loginStreak, setLoginStreak] = useState<LoginStreak | null>(null);
   const [streakCelebrating, setStreakCelebrating] = useState(false);
+  const [celebrationActive, setCelebrationActive] = useState(false);
+  const [celebrationId, setCelebrationId] = useState(0);
+  const triggerCelebration = useCallback(() => {
+      setCelebrationId((current) => current + 1);
+      setCelebrationActive(true);
+    }, []);
+    useEffect(() => {
+      if (!celebrationActive) return;
 
+      const timer = setTimeout(() => {
+        setCelebrationActive(false);
+      }, 3000);
+
+      return () => clearTimeout(timer);
+    }, [celebrationActive, celebrationId]);
   useEffect(() => {
     let cancelled = false;
 
@@ -424,21 +442,47 @@ export default function HomeScreen() {
 
     const nextCompleted = !item.completed;
 
+    const nextItems = currentItems.map((entry) =>
+      entry.id === id
+        ? { ...entry, completed: nextCompleted }
+        : entry,
+    );
+
+    const nextHomeItems =
+      mode === 'home' ? nextItems : homeItems;
+
+    const nextWorkItems =
+      mode === 'work' ? nextItems : workItems;
+
+    const nextScore = computeCompositeScore(
+      computeDomainScore(nextHomeItems),
+      computeDomainScore(nextWorkItems),
+    );
+
+    const firstCompletionToday =
+      nextCompleted &&
+      !currentDay?.completedAt &&
+      !homeItems.some((entry) => entry.completed) &&
+      !workItems.some((entry) => entry.completed);
+
+    const reachedPerfectScore =
+      nextCompleted &&
+      score < 100 &&
+      nextScore === 100;
+
     if (mode === 'home') {
-      setHomeItems((current) =>
-        current.map((entry) =>
-          entry.id === id ? { ...entry, completed: nextCompleted } : entry,
-        ),
-      );
+      setHomeItems(nextItems);
     } else {
-      setWorkItems((current) =>
-        current.map((entry) =>
-          entry.id === id ? { ...entry, completed: nextCompleted } : entry,
-        ),
-      );
+      setWorkItems(nextItems);
     }
 
-    triggerMascot(nextCompleted ? 'task-completed' : 'task-uncompleted');
+    if (firstCompletionToday || reachedPerfectScore) {
+      triggerCelebration();
+    }
+
+    triggerMascot(
+      nextCompleted ? 'task-completed' : 'task-uncompleted',
+    );
   };
 
   const removeItem = (id: string) => {
@@ -485,7 +529,17 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <HomePixelBackdrop surfaceColor={tokens.surface} />
-
+      {celebrationActive &&
+        seasonalTheme !== 'none' &&
+        seasonalConfig.particle !== 'none' && (
+          <SeasonalParticleLayer
+            key={celebrationId}
+            kind={seasonalConfig.particle}
+            colors={seasonalConfig.particleColors}
+            active
+            density={0.75}
+          />
+        )}
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}

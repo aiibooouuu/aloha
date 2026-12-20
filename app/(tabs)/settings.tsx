@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
 Animated,
+Modal,
 Pressable,
 
 ScrollView,
@@ -18,21 +19,29 @@ KeyRound,
 Moon,
 Settings2,
 ShieldCheck,
-SlidersHorizontal,
 Smartphone,
 Sun,
 SunMoon,
 Upload,
 UserRound,
+X,
+Check,
+SlidersHorizontal,
 } from 'lucide-react-native';
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
+import SeasonalParticleLayer from '@/components/SeasonalParticleLayer';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/contexts/theme-context';
-import { type ThemeTokens, fonts } from '@/constants/theme';
 import { adjustColor } from '@/components/ClaySurface';
 import BlobatarAvatar from '@/components/BlobatarAvatar';
 import { getUserProfile, type UserProfile } from '@/storage/profile';
 import { useRouter } from 'expo-router';
+import {
+SEASONAL_THEMES,
+type SeasonalThemeId,
+type ThemeTokens,
+fonts,
+} from '@/constants/theme';
 /* -------------------------------------------------------------------------- */
 /*  Subtle Pixelated Background Texture (Matches Home, Friends, Plan & Diary) */
 /* -------------------------------------------------------------------------- */
@@ -59,19 +68,8 @@ for (let y = 0; y < rows.length; y++) {
 return d;
 }
 
-const PIXEL_RING = [
-'.###.',
-'#...#',
-'#...#',
-'#...#',
-'.###.',
-];
-
-const PIXEL_PLUS = [
-'.#.',
-'###',
-'.#.',
-];
+const PIXEL_RING = ['.###.', '#...#', '#...#', '#...#', '.###.'];
+const PIXEL_PLUS = ['.#.', '###', '.#.'];
 
 const BG_RINGS_D =
 buildPixelPath(PIXEL_RING, 1 * PX, 1 * PX) +
@@ -297,27 +295,353 @@ return (
 );
 }
 
+const SEASONAL_OPTIONS = Object.values(SEASONAL_THEMES);
+
+type PixelParticleKind = 'petal' | 'sun' | 'leaf' | 'rain' | 'snow';
+
+function SeasonalThemeCard({
+season,
+selected,
+onPress,
+active,
+tokens,
+}: {
+season: (typeof SEASONAL_OPTIONS)[number];
+selected: boolean;
+onPress: () => void;
+active: boolean;
+tokens: ThemeTokens;
+}) {
+// The explicit cast keeps the 'none' option out of the particle renderer.
+const kind: PixelParticleKind | null =
+    season.particle === 'none'
+    ? null
+    : (season.particle as PixelParticleKind);
+
+// The card is a clay surface like every other card in the app; only the
+// preview window carries the season's colour.
+const cardBg = adjustColor(tokens.surface, -4);
+const windowBase = adjustColor(season.accent, -46);
+
+return (
+    <Pressable
+    accessibilityRole="button"
+    accessibilityLabel={`${season.label} seasonal theme`}
+    accessibilityState={{ selected }}
+    onPress={onPress}
+    style={({ pressed }) => ({
+        width: '48.3%',
+        borderRadius: 20,
+        padding: 7,
+        backgroundColor: cardBg,
+        borderWidth: selected ? 2 : 1,
+        borderColor: selected ? season.accent : tokens.borderMuted,
+        borderTopColor: selected ? season.accent : adjustColor(tokens.surface, 8),
+        borderBottomWidth: 3.5,
+        borderBottomColor: selected
+        ? adjustColor(season.accent, -16)
+        : adjustColor(tokens.surface, -12),
+        transform: [{ scale: pressed ? 0.985 : 1 }],
+    })}
+    >
+    {/* Preview window */}
+    <View
+        style={{
+        height: 88,
+        borderRadius: 14,
+        overflow: 'hidden',
+        backgroundColor: windowBase,
+        borderWidth: 1,
+        borderColor: adjustColor(season.accent, -30),
+        }}
+    >
+        {/* A veil of the app surface pulls the season colour toward the app palette. */}
+        <View
+        pointerEvents="none"
+        style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: tokens.surface, opacity: 0.22 },
+        ]}
+        />
+
+        {kind && (
+        <SeasonalParticleLayer
+            kind={kind}
+            colors={season.particleColors?.length ? season.particleColors : ['#FFFFFF']}
+            active={active}
+        />
+        )}
+
+        {selected && (
+        <View
+            style={{
+            position: 'absolute',
+            top: 6,
+            right: 6,
+            width: 21,
+            height: 21,
+            borderRadius: 11,
+            backgroundColor: season.accent,
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.45)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            }}
+        >
+            <Check size={13} color="#FFFFFF" strokeWidth={3} />
+        </View>
+        )}
+    </View>
+
+    {/* Label sits on the clay surface, never on the artwork */}
+    <View style={{ paddingHorizontal: 5, paddingTop: 9, paddingBottom: 4 }}>
+        <Text
+        numberOfLines={1}
+        style={{
+            color: tokens.textPrimary,
+            fontFamily: fonts.bold,
+            fontSize: 13,
+        }}
+        >
+        {season.label}
+        </Text>
+        <Text
+        numberOfLines={2}
+        style={{
+            color: tokens.borderMuted,
+            fontFamily: fonts.medium,
+            fontSize: 10.5,
+            lineHeight: 14.5,
+            marginTop: 2,
+            minHeight: 29,
+        }}
+        >
+        {season.description}
+        </Text>
+    </View>
+    </Pressable>
+);
+}
+
+function AppearanceModal({
+visible,
+onClose,
+mode,
+onSelectMode,
+selectedSeason,
+onSelectSeason,
+tokens,
+}: {
+visible: boolean;
+onClose: () => void;
+mode: 'light' | 'dark';
+onSelectMode: (mode: 'light' | 'dark') => void;
+selectedSeason: SeasonalThemeId;
+onSelectSeason: (season: SeasonalThemeId) => void;
+tokens: ThemeTokens;
+}) {
+return (
+    <Modal
+    visible={visible}
+    transparent
+    animationType="fade"
+    statusBarTranslucent
+    onRequestClose={onClose}
+    >
+    <View
+        style={{
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.68)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 18,
+        paddingVertical: 34,
+        }}
+    >
+        <View
+        style={{
+            width: '100%',
+            maxWidth: 480,
+            maxHeight: '88%',
+            overflow: 'hidden',
+            borderRadius: 26,
+            backgroundColor: tokens.surface,
+            borderWidth: 1,
+            borderColor: tokens.borderMuted,
+            borderBottomWidth: 4,
+            borderBottomColor: adjustColor(tokens.surface, -12),
+        }}
+        >
+        <View
+            style={{
+            paddingHorizontal: 19,
+            paddingTop: 18,
+            paddingBottom: 14,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottomWidth: 1,
+            borderBottomColor: adjustColor(tokens.surface, -7),
+            }}
+        >
+            <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text
+                style={{
+                color: tokens.textPrimary,
+                fontSize: 21,
+                fontFamily: fonts.bold,
+                }}
+            >
+                Appearance
+            </Text>
+            <Text
+                style={{
+                color: tokens.borderMuted,
+                fontSize: 11,
+                fontFamily: fonts.medium,
+                marginTop: 2,
+                }}
+            >
+                Make Aloha feel like yours.
+            </Text>
+            </View>
+
+            <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close appearance settings"
+            hitSlop={10}
+            onPress={onClose}
+            style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: adjustColor(tokens.surface, -8),
+                borderWidth: 1,
+                borderColor: tokens.borderMuted,
+            }}
+            >
+            <X size={19} color={tokens.textPrimary} />
+            </Pressable>
+        </View>
+
+        <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ padding: 17, paddingBottom: 20 }}
+        >
+            <View
+            style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingHorizontal: 2,
+                paddingTop: 1,
+                paddingBottom: 14,
+                borderBottomWidth: 1,
+                borderBottomColor: adjustColor(tokens.surface, -7),
+            }}
+            >
+            <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text
+                style={{
+                    color: tokens.textPrimary,
+                    fontSize: 13,
+                    fontFamily: fonts.bold,
+                }}
+                >
+                Base appearance
+                </Text>
+                <Text
+                style={{
+                    color: tokens.borderMuted,
+                    fontSize: 10.5,
+                    fontFamily: fonts.medium,
+                    marginTop: 2,
+                }}
+                >
+                Choose your Aloha palette.
+                </Text>
+            </View>
+            <ThemeModeSlider
+                mode={mode}
+                onSelectMode={onSelectMode}
+                tokens={tokens}
+            />
+            </View>
+
+            <View style={{ marginTop: 17, marginBottom: 12 }}>
+            <Text
+                style={{
+                color: tokens.textPrimary,
+                fontSize: 14,
+                fontFamily: fonts.bold,
+                }}
+            >
+                Seasonal atmosphere
+            </Text>
+            <Text
+                style={{
+                color: tokens.borderMuted,
+                fontSize: 11,
+                fontFamily: fonts.medium,
+                marginTop: 3,
+                }}
+            >
+                Pick a little atmosphere for your space.
+            </Text>
+            </View>
+
+            <View
+            style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                rowGap: 11,
+            }}
+            >
+            {SEASONAL_OPTIONS.map((season) => (
+                <SeasonalThemeCard
+                key={season.id}
+                season={season}
+                selected={selectedSeason === season.id}
+                onPress={() => onSelectSeason(season.id)}
+                active={visible}
+                tokens={tokens}
+                />
+            ))}
+            </View>
+        </ScrollView>
+        </View>
+    </View>
+    </Modal>
+);
+}
+
 const themeSliderStyles = StyleSheet.create({
 track: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 16,
-    borderWidth: 1.5,
+    alignSelf: 'flex-start',
+    borderRadius: 13,
+    borderWidth: 1.25,
     padding: 3,
-    gap: 4,
+    gap: 2,
 },
 pill: {
+    minHeight: 29,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: 'transparent',
 },
 pillText: {
-    fontSize: 11.5,
+    fontSize: 10.5,
 },
 });
 
@@ -416,10 +740,17 @@ return (
 /* -------------------------------------------------------------------------- */
 
 export default function SettingsScreen() {
-const { mode, tokens, setMode, toggleMode } = useTheme();
+    const {
+        mode,
+        tokens,
+        setMode,
+        seasonalTheme,
+        setSeasonalTheme,
+    } = useTheme();
 const styles = useMemo(() => createStyles(tokens), [tokens]);
 
 const [presenceVisible, setPresenceVisible] = useState(true);
+const [appearanceOpen, setAppearanceOpen] = useState(false);
 const [profile, setProfile] = useState<UserProfile | null>(null);
 const router = useRouter();
 
@@ -479,23 +810,9 @@ return (
             <SunMoon size={18} strokeWidth={2.1} color={tokens.action} />
             }
             title="Appearance"
-            description={
-            mode === 'dark' ? 'Balsamico & Walnut' : 'Blush Oat & Dusty Rose'
-            }
-            onPress={toggleMode}
-            rightElement={
-            <ThemeModeSlider
-                mode={mode}
-                onSelectMode={(next) => {
-                if (setMode) {
-                    setMode(next);
-                } else if (next !== mode) {
-                    toggleMode();
-                }
-                }}
-                tokens={tokens}
-            />
-            }
+            description={`${mode === 'dark' ? 'Dark' : 'Light'} · ${SEASONAL_THEMES[seasonalTheme].label}`}
+            onPress={() => setAppearanceOpen(true)}
+            value="Customize"
         />
 
         <SettingRow
@@ -612,7 +929,6 @@ return (
             title="Export data"
             description="Create a manual data export"
         />
-
         <View style={styles.versionRow}>
             <Text style={styles.versionLabel}>ALOHA</Text>
             <Text style={styles.versionValue}>Version 0.1.0</Text>
@@ -638,6 +954,16 @@ return (
 
         <View style={styles.bottomSpacer} />
     </ScrollView>
+
+    <AppearanceModal
+        visible={appearanceOpen}
+        onClose={() => setAppearanceOpen(false)}
+        mode={mode}
+        onSelectMode={setMode}
+        selectedSeason={seasonalTheme}
+        onSelectSeason={setSeasonalTheme}
+        tokens={tokens}
+    />
     </SafeAreaView>
 );
 }

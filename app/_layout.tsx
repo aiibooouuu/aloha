@@ -31,6 +31,7 @@ import OnboardingGate from '@/components/onboarding/OnboardingGate';
 
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -86,46 +87,40 @@ function NavigationRoot() {
   };
 
   return (
-    <NavigationThemeProvider value={navigationTheme}>
-      {/*
-        The gate decides what a user sees:
-          new user                 -> intro slides, nickname, tour
-          profile, tour not done   -> tour only
-          profile + tour done      -> the app below
-      */}
-      <OnboardingGate>
-        <Stack
-          screenOptions={{
+  <NavigationThemeProvider value={navigationTheme}>
+    <OnboardingGate>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: {
+            backgroundColor: tokens.bg,
+          },
+        }}
+      >
+        <Stack.Screen
+          name="(tabs)"
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="backup"
+          options={{
             headerShown: false,
-            contentStyle: {
-              backgroundColor: tokens.bg,
-            },
+            presentation: 'card',
           }}
-        >
-          <Stack.Screen
-            name="(tabs)"
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="backup"
-            options={{
-              headerShown: false,
-              presentation: 'card',
-            }}
-          />
-          <Stack.Screen
-            name="modal"
-            options={{
-              presentation: 'modal',
-              headerShown: false,
-            }}
-          />
-        </Stack>
+        />
+        <Stack.Screen
+          name="modal"
+          options={{
+            presentation: 'modal',
+            headerShown: false,
+          }}
+        />
+      </Stack>
 
-        <FloatingNotificationToast />
-      </OnboardingGate>
+      <FloatingNotificationToast />
+    </OnboardingGate>
 
-      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
-    </NavigationThemeProvider>
-  );
+    <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+  </NavigationThemeProvider>
+);
 }

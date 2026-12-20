@@ -36,6 +36,7 @@ dailyHistory: '@aloha/daily-history',
 
 friends: '@aloha/friends',
 themeMode: '@aloha:themeMode',
+seasonalTheme: '@aloha:seasonalTheme',
 } as const;
 
 export type StorageKey =
