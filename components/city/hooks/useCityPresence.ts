@@ -9,7 +9,7 @@ import {
   saveLocalPresence,
   savePresenceSharing,
   type LocalPresence,
-} from '@/storage/cityPresence';
+} from '@/services/cityPresence';
 
 import { DEFAULT_ACTION } from '../data/cityActivities';
 

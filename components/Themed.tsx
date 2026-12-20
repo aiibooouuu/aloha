@@ -1,3 +1,4 @@
+
 import {
   Text as DefaultText,
   View as DefaultView,
@@ -6,6 +7,8 @@ import {
 import Colors from '@/constants/Colors';
 import { useColorScheme } from './useColorScheme';
 
+type Theme = 'light' | 'dark';
+
 export function useThemeColor(
   props: {
     light?: string;
@@ -13,10 +16,12 @@ export function useThemeColor(
   },
   colorName: keyof typeof Colors.light & keyof typeof Colors.dark,
 ) {
-  const theme = useColorScheme() ?? 'dark';
+  const colorScheme = useColorScheme();
 
-  const colorFromProps =
-    props[theme];
+  const theme: Theme =
+    colorScheme === 'light' ? 'light' : 'dark';
+
+  const colorFromProps = props[theme];
 
   if (colorFromProps) {
     return colorFromProps;
@@ -42,21 +47,18 @@ export function Text(props: TextProps) {
     ...otherProps
   } = props;
 
-  const color =
-    useThemeColor(
-      {
-        light: lightColor,
-        dark: darkColor,
-      },
-      'text',
-    );
+  const color = useThemeColor(
+    {
+      light: lightColor,
+      dark: darkColor,
+    },
+    'text',
+  );
 
   return (
     <DefaultText
       style={[
-        {
-          color,
-        },
+        { color },
         style,
       ]}
       {...otherProps}
@@ -76,21 +78,18 @@ export function View(props: ViewProps) {
     ...otherProps
   } = props;
 
-  const backgroundColor =
-    useThemeColor(
-      {
-        light: lightColor,
-        dark: darkColor,
-      },
-      'background',
-    );
+  const backgroundColor = useThemeColor(
+    {
+      light: lightColor,
+      dark: darkColor,
+    },
+    'background',
+  );
 
   return (
     <DefaultView
       style={[
-        {
-          backgroundColor,
-        },
+        { backgroundColor },
         style,
       ]}
       {...otherProps}

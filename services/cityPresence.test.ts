@@ -30,10 +30,22 @@ type User = ReturnType<typeof makeUser>;
 
 function asFriend(of: User, extra: Partial<Friend> = {}): Friend {
   return {
-    id: `friend-${of.deviceId}`, name: 'x', avatarUri: null, peerId: of.deviceId,
-    x25519PublicKey: of.pub, identityPublicKey: 'k', status: 'online', activity: '',
-    lastSeenAt: null, connectionState: 'connected', safetyNumber: null,
-    safetyNumberVerified: false, addedAt: '', updatedAt: '', ...extra,
+    id: `friend-${of.deviceId}`,
+    name: 'x',
+    avatarUri: null,
+    peerId: of.deviceId,
+    deviceId: of.deviceId,
+    x25519PublicKey: of.pub,
+    identityPublicKey: 'k',
+    status: 'online',
+    activity: '',
+    lastSeenAt: null,
+    connectionState: 'connected',
+    safetyNumber: null,
+    safetyNumberVerified: false,
+    addedAt: '',
+    updatedAt: '',
+    ...extra,
   } as Friend;
 }
 
@@ -117,7 +129,11 @@ describe('encrypted city presence', () => {
   it('skips friends that are not V3 or have no X25519 key, and blocked friends', async () => {
     const A = makeUser('a'), B = makeUser('b');
     const server = fakeServer();
-    const legacy = asFriend(B, { id: 'legacy', peerId: 'peer_031833ce7df0aabbccdd' });
+    const legacy = asFriend(B, {
+      id: 'legacy',
+      peerId: 'peer_031833ce7df0aabbccdd',
+      deviceId: undefined,
+    });
     const noKey = asFriend(B, { id: 'nokey', x25519PublicKey: undefined });
     const blocked = asFriend(B, { id: 'blocked', connectionState: 'blocked' });
     const report = await serviceFor(A, server).service.publish(presence(), [legacy, noKey, blocked]);

@@ -7,7 +7,6 @@
     "icon": "./assets/images/logo.png",
     "scheme": "aloha",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
@@ -17,15 +16,14 @@
       "supportsTablet": true
     },
     "android": {
-    "package": "com.aloha.mobile",
-    "icon": "./assets/images/logo.png",
-    "adaptiveIcon": {
-      "foregroundImage": "./assets/images/logo.png",
-      "backgroundColor": "#ffffff"
+      "package": "com.aloha.mobile",
+      "icon": "./assets/images/logo.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/logo.png",
+        "backgroundColor": "#ffffff"
+      },
+      "predictiveBackGestureEnabled": false
     },
-    "edgeToEdgeEnabled": true,
-    "predictiveBackGestureEnabled": false
-  },
     "web": {
       "bundler": "metro",
       "output": "static",
@@ -34,7 +32,8 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

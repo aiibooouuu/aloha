@@ -6,7 +6,7 @@ import { NETWORK_CONFIG } from '@/constants/network';
 import { getDeviceIdentityV3 } from '@/crypto/deviceIdentityV3';
 import { authenticateDevice, getCurrentSession } from '@/services/authService';
 import { clearAuthSession } from '@/storage/session';
-import { createAsyncStorageCounterStore, loadPresenceSharing } from '@/storage/cityPresence';
+import { createAsyncStorageCounterStore, loadPresenceSharing } from '@/services/cityPresence';
 
 import { createCityPresenceService } from './cityPresenceService';
 import type { EncryptedPresenceRecord, PresenceApi } from './cityPresenceProtocol';

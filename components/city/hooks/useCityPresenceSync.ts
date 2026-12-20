@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import type { Friend, FriendPresence } from '@/types/friends';
-import type { LocalPresence } from '@/storage/cityPresence';
+import type { LocalPresence } from '@/services/cityPresence';
 import { createCityPresenceRuntime } from '@/services/cityPresenceRuntime';
 import { isPresenceEligible } from '@/services/cityPresenceProtocol';
 

@@ -6,7 +6,7 @@ import { X } from 'lucide-react-native';
 import { useTheme } from '@/contexts/theme-context';
 import { fonts } from '@/constants/theme';
 import { adjustColor } from '@/components/ClaySurface';
-import type { LocalPresence } from '@/storage/cityPresence';
+import type { LocalPresence } from '@/services/cityPresence';
 
 import { ACTIVITIES, MOODS, getActivity, getMood } from '../data/cityActivities';
 import { MoodBlobatar, PixelActivityIcon } from './CityPresenceIcons';
