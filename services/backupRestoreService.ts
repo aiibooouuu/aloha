@@ -98,11 +98,22 @@ async function recoveryRequest<T>(
         },
       },
     );
-  } catch {
-    throw new Error(
-      'Could not connect to the Aloha server. Check your network connection.',
-    );
-  }
+} catch (error) {
+  const details =
+    error instanceof Error
+      ? `${error.name}: ${error.message}`
+      : String(error);
+
+  console.error('[Aloha Recovery] Network request failed', {
+    url: `${NETWORK_CONFIG.apiUrl}${path}`,
+    method: options.method ?? 'GET',
+    error: details,
+  });
+
+  throw new Error(
+    `Could not connect to the Aloha server: ${details}`,
+  );
+}
 
   const result: unknown = await response.json().catch(() => null);
 

@@ -120,7 +120,7 @@ h: number;
 type Art = PixelArt | VectorArt;
 
 function bitmapToPath(rows: string[], mark: string): SkPath | null {
-const path = Skia.Path.Make();
+const path = Skia.PathBuilder.Make();
 let any = false;
 rows.forEach((row, y) => {
     let x = 0;
@@ -137,7 +137,7 @@ rows.forEach((row, y) => {
     }
     }
 });
-return any ? path : null;
+return any ? path.build() : null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -148,9 +148,9 @@ const C = 10; // centre of the 20x20 canvas
 
 /** A dandelion seed head seen from above: a ring of fine filaments tipped with seeds. */
 function buildPuffball(): VectorArt {
-const stroke = Skia.Path.Make();
-const fill = Skia.Path.Make();
-const halo = Skia.Path.Make();
+const stroke = Skia.PathBuilder.Make();
+const fill = Skia.PathBuilder.Make();
+const halo = Skia.PathBuilder.Make();
 halo.addCircle(C, C, 9.4);
 
 const N = 22;
@@ -167,13 +167,13 @@ for (let i = 0; i < N; i++) {
 }
 // Seed core.
 fill.addCircle(C, C, 1.7);
-return { kind: 'vector', halo, stroke, fill, strokeWidth: 0.75, w: 20, h: 20 };
+return { kind: 'vector', halo: halo.build(), stroke: stroke.build(), fill: fill.build(), strokeWidth: 0.75, w: 20, h: 20 };
 }
 
 /** Six-armed crystal. `complex` adds a second pair of side branches. */
 function buildCrystal(complex: boolean): VectorArt {
-const stroke = Skia.Path.Make();
-const fill = Skia.Path.Make();
+const stroke = Skia.PathBuilder.Make();
+const fill = Skia.PathBuilder.Make();
 for (let k = 0; k < 6; k++) {
     const a = (k * Math.PI) / 3 - Math.PI / 2;
     const dx = Math.cos(a);
@@ -200,8 +200,8 @@ fill.addCircle(C, C, 1.25);
 return {
     kind: 'vector',
     halo: null,
-    stroke,
-    fill,
+    stroke: stroke.build(),
+    fill: fill.build(),
     strokeWidth: complex ? 1.15 : 1.4,
     w: 20,
     h: 20,
@@ -209,11 +209,11 @@ return {
 }
 
 function buildSnowball(): VectorArt {
-const fill = Skia.Path.Make();
-const halo = Skia.Path.Make();
+const fill = Skia.PathBuilder.Make();
+const halo = Skia.PathBuilder.Make();
 fill.addCircle(C, C, 2.8);
 halo.addCircle(C, C, 6);
-return { kind: 'vector', halo, stroke: null, fill, strokeWidth: 1, w: 20, h: 20 };
+return { kind: 'vector', halo: halo.build(), stroke: null, fill: fill.build(), strokeWidth: 1, w: 20, h: 20 };
 }
 
 const artCache: Partial<Record<ArtName, Art>> = {};
@@ -230,7 +230,7 @@ else {
     const rows = PIXEL_SPRITES[name];
     art = {
     kind: 'pixel',
-    body: bitmapToPath(rows, '#') ?? Skia.Path.Make(),
+    body: bitmapToPath(rows, '#') ?? Skia.PathBuilder.Make().build(),
     accent: bitmapToPath(rows, 'o'),
     w: rows[0].length,
     h: rows.length,

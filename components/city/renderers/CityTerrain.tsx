@@ -22,7 +22,7 @@ function makeFreeShapeLake(gridPts: [number, number][]): SkPath {
   const pts = gridPts.map(([c, r]) => g(c, r));
   const path = mkPath();
   const n = pts.length;
-  if (n < 3) return path;
+  if (n < 3) return path.build();
 
   const mid = (i: number) => {
     const a = pts[i % n];
@@ -38,7 +38,7 @@ function makeFreeShapeLake(gridPts: [number, number][]): SkPath {
     path.quadTo(curr.x, curr.y, nextMid.x, nextMid.y);
   }
   path.close();
-  return path;
+  return path.build();
 }
 
 type TerrainGeo = {
@@ -94,53 +94,24 @@ function getTerrainGeo(): TerrainGeo {
 
   // NE Botanical Cove Free-Shape Splash Lake (col 31.2..35.4, row 1.6..8.2 — well clear of NE Ave c28..30!)
   const lakeParkLawn = makeFreeShapeLake([
-    [30.1, 0.5],
-    [33.2, 0.1],
-    [36.0, 1.0],
-    [36.2, 4.8],
-    [35.8, 8.8],
-    [33.0, 9.5],
-    [30.2, 8.8],
-    [30.0, 4.8],
+    [30.1, 0.5], [33.2, 0.1], [36.0, 1.0], [36.2, 4.8],
+    [35.8, 8.8], [33.0, 9.5], [30.2, 8.8], [30.0, 4.8],
   ]);
 
   const beachPts: [number, number][] = [
-    [31.5, 2.0],
-    [33.4, 1.4],
-    [35.1, 2.2],
-    [35.5, 3.8],
-    [34.8, 5.2],
-    [35.3, 6.8],
-    [33.9, 8.0],
-    [32.0, 7.7],
-    [31.0, 6.4],
-    [31.6, 4.8],
-    [30.9, 3.3],
+    [31.5, 2.0], [33.4, 1.4], [35.1, 2.2], [35.5, 3.8],
+    [34.8, 5.2], [35.3, 6.8], [33.9, 8.0], [32.0, 7.7],
+    [31.0, 6.4], [31.6, 4.8], [30.9, 3.3],
   ];
   const shallowPts: [number, number][] = [
-    [31.7, 2.2],
-    [33.4, 1.7],
-    [34.9, 2.4],
-    [35.2, 3.8],
-    [34.6, 5.2],
-    [35.0, 6.6],
-    [33.8, 7.7],
-    [32.1, 7.4],
-    [31.3, 6.2],
-    [31.8, 4.8],
-    [31.2, 3.4],
+    [31.7, 2.2], [33.4, 1.7], [34.9, 2.4], [35.2, 3.8],
+    [34.6, 5.2], [35.0, 6.6], [33.8, 7.7], [32.1, 7.4],
+    [31.3, 6.2], [31.8, 4.8], [31.2, 3.4],
   ];
   const deepPts: [number, number][] = [
-    [32.2, 2.7],
-    [33.5, 2.4],
-    [34.5, 3.0],
-    [34.7, 4.2],
-    [34.1, 5.4],
-    [34.3, 6.4],
-    [33.4, 7.0],
-    [32.3, 6.8],
-    [32.0, 5.5],
-    [32.2, 4.0],
+    [32.2, 2.7], [33.5, 2.4], [34.5, 3.0], [34.7, 4.2],
+    [34.1, 5.4], [34.3, 6.4], [33.4, 7.0], [32.3, 6.8],
+    [32.0, 5.5], [32.2, 4.0],
   ];
 
   const lakeBeach = makeFreeShapeLake(beachPts);
@@ -236,25 +207,25 @@ function getTerrainGeo(): TerrainGeo {
 
   terrainCache = {
     outerMeadow,
-    lawnStripes,
-    meadowLight,
-    meadowDark,
-    tuftsDark,
-    tuftsLight,
-    pebbles,
-    flowersA,
-    flowersB,
-    flowersC,
-    flowersD,
-    autumnLeavesA,
-    autumnLeavesB,
-    snowBanks,
+    lawnStripes: lawnStripes.build(),
+    meadowLight: meadowLight.build(),
+    meadowDark: meadowDark.build(),
+    tuftsDark: tuftsDark.build(),
+    tuftsLight: tuftsLight.build(),
+    pebbles: pebbles.build(),
+    flowersA: flowersA.build(),
+    flowersB: flowersB.build(),
+    flowersC: flowersC.build(),
+    flowersD: flowersD.build(),
+    autumnLeavesA: autumnLeavesA.build(),
+    autumnLeavesB: autumnLeavesB.build(),
+    snowBanks: snowBanks.build(),
     lakeParkLawn,
     lakeBeach,
     lakeShallow,
     lakeDeep,
-    lakeRipples,
-    lakeSteppingStones,
+    lakeRipples: lakeRipples.build(),
+    lakeSteppingStones: lakeSteppingStones.build(),
   };
   return terrainCache;
 }

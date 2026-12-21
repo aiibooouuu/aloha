@@ -63,7 +63,12 @@ function buildRange(seed: number, base: number, minH: number, maxH: number, step
     x += step * (0.75 + rnd(seed + i * 7.7) * 0.5);
     i++;
   }
-  return { left, right, snow, body };
+  return {
+    left: left.build(),
+    right: right.build(),
+    snow: snow.build(),
+    body: body.build(),
+  };
 }
 
 type Geo = {
@@ -132,19 +137,21 @@ function getGeo(): Geo {
     birds.quadTo(bx + 5, by - 8, bx + 11, by);
   }
 
+  const hills =
+    Skia.Path.MakeFromSVGString(
+      'M -2000 500 Q -1500 190 -950 450 Q -400 190 150 440 Q 650 200 1150 440 Q 1700 220 2300 480 L 2300 900 L -2000 900 Z',
+    ) ?? mkPath().build();
+
   cache = {
     far: buildRange(11, 290, 300, 560, 330),
     mid: buildRange(47, 390, 150, 300, 270),
-    hills:
-      Skia.Path.MakeFromSVGString(
-        'M -2000 500 Q -1500 190 -950 450 Q -400 190 150 440 Q 650 200 1150 440 Q 1700 220 2300 480 L 2300 900 L -2000 900 Z',
-      ) ?? mkPath(),
-    treeline,
-    cloudBody,
-    cloudShadow,
-    stars,
-    starsBright,
-    birds,
+    hills,
+    treeline: treeline.build(),
+    cloudBody: cloudBody.build(),
+    cloudShadow: cloudShadow.build(),
+    stars: stars.build(),
+    starsBright: starsBright.build(),
+    birds: birds.build(),
   };
   return cache;
 }

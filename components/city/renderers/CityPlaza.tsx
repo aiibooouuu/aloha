@@ -1,4 +1,3 @@
-
 import React, { useMemo } from 'react';
 import { useWindowDimensions } from 'react-native';
 import {
@@ -19,9 +18,9 @@ type Point = {
 };
 
 function polygon(points: Point[]) {
-  const path = Skia.Path.Make();
+  const path = Skia.PathBuilder.Make();
 
-  if (!points.length) return path;
+  if (!points.length) return path.build();
 
   path.moveTo(points[0].x, points[0].y);
 
@@ -30,7 +29,7 @@ function polygon(points: Point[]) {
   }
 
   path.close();
-  return path;
+  return path.build();
 }
 
 function ellipsePath(cx: number, cy: number, rx: number, ry: number) {
@@ -69,8 +68,8 @@ export default function CityPlaza() {
       };
     };
 
-    const tilePath = Skia.Path.Make();
-    const borderPath = Skia.Path.Make();
+    const tilePath = Skia.PathBuilder.Make();
+    const borderPath = Skia.PathBuilder.Make();
 
     // Plaza footprint: 8 columns × 6 rows.
     const startCol = 12;
@@ -161,8 +160,8 @@ export default function CityPlaza() {
     ];
 
     return {
-      tilePath,
-      borderPath,
+      tilePath: tilePath.build(),
+      borderPath: borderPath.build(),
       fountainOuter,
       fountainInner,
       water,

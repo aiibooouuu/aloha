@@ -102,7 +102,12 @@ function CityWeatherEffects({
       }
     }
 
-    return { rain, leavesA, leavesB, snow };
+    return {
+      rain: rain.build(),
+      leavesA: leavesA.build(),
+      leavesB: leavesB.build(),
+      snow: snow.build(),
+    };
   }, [width, height, clampedIntensity]);
 
   const rainTransform = useDerivedValue(() => [

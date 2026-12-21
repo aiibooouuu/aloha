@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -72,7 +72,8 @@ const SPRING_CONFIG = {
 export default function CapsuleTabBar({
   state,
   descriptors,
-  navigation,
+  emitter,
+  navigateToTab,
 }: BottomTabBarProps) {
   const { tokens } = useTheme();
   const router = useRouter();
@@ -191,24 +192,23 @@ export default function CapsuleTabBar({
             const { options } = descriptors[route.key];
 
             const handlePress = () => {
-              const event = navigation.emit({
+              const event = emitter.emit({
                 type: 'tabPress',
                 target: route.key,
                 canPreventDefault: true,
               });
 
               if (!focused && !event.defaultPrevented) {
-                navigation.navigate(route.name);
+                navigateToTab(route.key);
               }
             };
 
             const handleLongPress = () => {
-              navigation.emit({
+              emitter.emit({
                 type: 'tabLongPress',
                 target: route.key,
               });
             };
-
             const isFriends = item.route === 'friends';
 
             return (

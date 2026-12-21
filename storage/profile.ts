@@ -1,4 +1,3 @@
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
@@ -52,7 +51,7 @@ export async function saveUserProfile(
   }
 
   if (!stableUsername) {
-    throw new Error('A stable Aloha username is required.');
+    throw new Error('A stable Aloha identity is required.');
   }
 
   const existingProfile = await getUserProfile();
@@ -60,7 +59,10 @@ export async function saveUserProfile(
   const profile: UserProfile = {
     name: normalizedName,
     username: existingProfile?.username ?? stableUsername,
-    avatarSeed: existingProfile?.avatarSeed ?? stableUsername,
+
+    // Blobatar personalisation is based on the user's nickname.
+    avatarSeed: normalizedName,
+
     createdAt:
       existingProfile?.createdAt ?? new Date().toISOString(),
   };

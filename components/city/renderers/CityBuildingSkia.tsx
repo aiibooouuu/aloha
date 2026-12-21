@@ -1,4 +1,3 @@
-
 import React, { useMemo } from 'react';
 import { useWindowDimensions } from 'react-native';
 import {
@@ -6,6 +5,7 @@ import {
   Group,
   Path,
   Skia,
+  type SkPath,
 } from '@shopify/react-native-skia';
 
 import type { CityBuilding } from '../CityTypes';
@@ -20,10 +20,10 @@ type Props = {
   building: CityBuilding;
 };
 
-function makePolygon(points: Point[]) {
-  const path = Skia.Path.Make();
+function makePolygon(points: Point[]): SkPath {
+  const path = Skia.PathBuilder.Make();
 
-  if (!points.length) return path;
+  if (!points.length) return path.build();
 
   path.moveTo(points[0].x, points[0].y);
 
@@ -32,7 +32,7 @@ function makePolygon(points: Point[]) {
   }
 
   path.close();
-  return path;
+  return path.build();
 }
 
 export default function CityBuildingSkia({ building }: Props) {

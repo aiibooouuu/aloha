@@ -190,19 +190,19 @@ function getRoadGeo(): RoadGeo {
   });
 
   roadCache = {
-    pavementShadow,
-    sidewalkFill,
-    sidewalkOuterEdge,
-    sidewalkSeams,
-    asphaltFill,
-    laneTracks,
-    gutterShadow,
-    curbBevel,
-    curbHighlight,
-    centerlines,
-    stopBars,
-    crosswalks,
-    manholes,
+    pavementShadow: pavementShadow.build(),
+    sidewalkFill: sidewalkFill.build(),
+    sidewalkOuterEdge: sidewalkOuterEdge.build(),
+    sidewalkSeams: sidewalkSeams.build(),
+    asphaltFill: asphaltFill.build(),
+    laneTracks: laneTracks.build(),
+    gutterShadow: gutterShadow.build(),
+    curbBevel: curbBevel.build(),
+    curbHighlight: curbHighlight.build(),
+    centerlines: centerlines.build(),
+    stopBars: stopBars.build(),
+    crosswalks: crosswalks.build(),
+    manholes: manholes.build(),
   };
   return roadCache;
 }

@@ -100,9 +100,9 @@ const PIXEL_ICONS: Record<BillboardIconKind, string[]> = {
     '...###...',
     '..#...#..',
     '.#######.',
-    '.#+#+#+#.',
+    '.#+###+#.',
     '..#####..',
-    '..#+#+#..',
+    '..#+#..',
     '...###...',
   ],
   leaf: [
@@ -162,8 +162,8 @@ function CityBillboard({
     const bx = x - boardW / 2;
     const by = y - boardH - 7 * scale;
 
-    const primaryPath: SkPath = mkPath();
-    const accentPath: SkPath = mkPath();
+    const primaryPath = mkPath();
+    const accentPath = mkPath();
     const grid = PIXEL_ICONS[icon];
     const startX = bx + 4 * scale;
     const startY = by + 3.5 * scale;
@@ -183,7 +183,14 @@ function CityBillboard({
       }
     }
 
-    return { bx, by, boardW, boardH, primaryPath, accentPath };
+    return {
+      bx,
+      by,
+      boardW,
+      boardH,
+      primaryPath: primaryPath.build(),
+      accentPath: accentPath.build(),
+    };
   }, [x, y, icon, scale]);
 
   const postH = 9 * scale;

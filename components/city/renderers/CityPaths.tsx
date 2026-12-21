@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { Group, Path } from '@shopify/react-native-skia';
-import type { SkPath } from '@shopify/react-native-skia';
+import type { SkPath, SkPathBuilder } from '@shopify/react-native-skia';
 
 import { CITY_PALETTES } from '../CityConfig';
 import type { CitySeason } from '../CityTypes';
@@ -26,8 +26,8 @@ type PathsGeo = {
 let pathsCache: PathsGeo | null = null;
 
 function addCobbleZone(
-  a: SkPath,
-  b: SkPath,
+  a: SkPathBuilder,
+  b: SkPathBuilder,
   c0: number,
   r0: number,
   w: number,
@@ -87,13 +87,13 @@ function getPathsGeo(): PathsGeo {
   addGridRect(squareAccentTiles, 13.2, 11.6, 4.6, 0.8);
 
   pathsCache = {
-    courtyards,
-    cobbleA,
-    cobbleB,
-    gardenFootprint,
-    squareFootprint,
-    squareInnerRing,
-    squareAccentTiles,
+    courtyards: courtyards.build(),
+    cobbleA: cobbleA.build(),
+    cobbleB: cobbleB.build(),
+    gardenFootprint: gardenFootprint.build(),
+    squareFootprint: squareFootprint.build(),
+    squareInnerRing: squareInnerRing.build(),
+    squareAccentTiles: squareAccentTiles.build(),
   };
   return pathsCache;
 }

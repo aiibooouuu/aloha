@@ -1,31 +1,22 @@
-
 import React, { useMemo } from 'react';
 import { useWindowDimensions } from 'react-native';
-import {
-  Circle,
-  Group,
-  Path,
-  Skia,
-} from '@shopify/react-native-skia';
+import { Circle, Group, Path, Skia } from '@shopify/react-native-skia';
+import type { SkPath } from '@shopify/react-native-skia';
 
-import {
-  gridToWorld,
-  getCityWorldBounds,
-} from '../CityCoordinates';
+import { gridToWorld, getCityWorldBounds } from '../CityCoordinates';
 
-function polygon(points: { x: number; y: number }[]) {
-  const path = Skia.Path.Make();
+function polygon(points: { x: number; y: number }[]): SkPath {
+  const path = Skia.PathBuilder.Make();
 
-  if (!points.length) return path;
+  if (!points.length) return path.build();
 
   path.moveTo(points[0].x, points[0].y);
-
   points.slice(1).forEach((point) => {
     path.lineTo(point.x, point.y);
   });
-
   path.close();
-  return path;
+
+  return path.build();
 }
 
 type Props = {
@@ -46,7 +37,6 @@ export default function CityHome({
 
     const project = (col: number, row: number) => {
       const point = gridToWorld({ col, row });
-
       return {
         x:
           width / 2 +
@@ -62,11 +52,7 @@ export default function CityHome({
       project(position.col, position.row + 4),
     ];
 
-    const center = project(
-      position.col + 2.5,
-      position.row + 2,
-    );
-
+    const center = project(position.col + 2.5, position.row + 2);
     const buildingWidth = 68 * scale;
     const buildingHeight = 49 * scale;
 

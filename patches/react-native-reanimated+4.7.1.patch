@@ -1,0 +1,27 @@
+diff --git a/node_modules/react-native-reanimated/lib/module/hook/useAnimatedStyle.native.js b/node_modules/react-native-reanimated/lib/module/hook/useAnimatedStyle.native.js
+index 82564cd..5a6e947 100644
+--- a/node_modules/react-native-reanimated/lib/module/hook/useAnimatedStyle.native.js
++++ b/node_modules/react-native-reanimated/lib/module/hook/useAnimatedStyle.native.js
+@@ -28,7 +28,7 @@ export function useAnimatedStyle(updater, _dependencies, adapters, isAnimatedPro
+     logger.warnOnce('Dependencies should only be used on the web and are always ignored on native. Check DevTools to see the offending code.', isAnimatedProps ? 2 : 1);
+   }
+   const animatedUpdaterData = useRef(null);
+-  const inputs = updater.__closure ?? [];
++  const inputs = Array.isArray(updater.__closure) ? updater.__closure : Object.values(updater.__closure ?? {});
+   const adaptersArray = adapters ? Array.isArray(adapters) ? adapters : [adapters] : [];
+   const adaptersHash = adapters ? buildWorkletsHash(adaptersArray) : null;
+   const areAnimationsActive = useSharedValue(true);
+diff --git a/node_modules/react-native-reanimated/lib/module/hook/useDerivedValue.native.js b/node_modules/react-native-reanimated/lib/module/hook/useDerivedValue.native.js
+index 8cbc7ab..0167a32 100644
+--- a/node_modules/react-native-reanimated/lib/module/hook/useDerivedValue.native.js
++++ b/node_modules/react-native-reanimated/lib/module/hook/useDerivedValue.native.js
+@@ -21,7 +21,7 @@ export function useDerivedValue(updater, _dependencies) {
+   if (__DEV__ && _dependencies !== undefined) {
+     logger.warnOnce('Dependencies should only be used on the web and are always ignored on native. Check DevTools to see the offending code.', 1);
+   }
+-  const inputs = updater.__closure ?? [];
++  const inputs = Array.isArray(updater.__closure) ? updater.__closure : Object.values(updater.__closure ?? {});
+   return useDerivedValueBase(updater, undefined, inputs);
+ }
+ //# sourceMappingURL=useDerivedValue.native.js.map
+\ No newline at end of file

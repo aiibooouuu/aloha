@@ -206,7 +206,7 @@ return StyleSheet.create({
     },
 
     overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'space-between',
     },
 

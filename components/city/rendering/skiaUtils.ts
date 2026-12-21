@@ -1,5 +1,8 @@
 import { Skia } from '@shopify/react-native-skia';
-import type { SkPath } from '@shopify/react-native-skia';
+import type {
+  SkPath,
+  SkPathBuilder,
+} from '@shopify/react-native-skia';
 
 import { CITY_SHADOW_VECTORS } from '../CityConfig';
 import { gridToWorld } from '../CityCoordinates';
@@ -9,40 +12,71 @@ import type { CityBuilding, CityBuildingKind, CityTimeOfDay } from '../CityTypes
 export type P = { x: number; y: number };
 
 export const g = (col: number, row: number): P => gridToWorld({ col, row });
-export const mkPath = (): SkPath => Skia.Path.Make();
+export const mkPath = (): SkPathBuilder =>
+  Skia.PathBuilder.Make();
 
-export function addPoly(path: SkPath, pts: P[]) {
+export function addPoly(path: SkPathBuilder, pts: P[]) {
   if (pts.length === 0) return;
-  pts.forEach((p, i) => (i === 0 ? path.moveTo(p.x, p.y) : path.lineTo(p.x, p.y)));
+
+  pts.forEach((p, i) => {
+    if (i === 0) {
+      path.moveTo(p.x, p.y);
+    } else {
+      path.lineTo(p.x, p.y);
+    }
+  });
+
   path.close();
 }
 
 export function polyPath(pts: P[]): SkPath {
   const path = mkPath();
   addPoly(path, pts);
-  return path;
+  return path.build();
 }
 
 /** Adds a polygon with consistent winding so overlapping pieces merge instead of cancelling. */
-export function addPolyCCW(path: SkPath, pts: P[]) {
+export function addPolyCCW(path: SkPathBuilder, pts: P[]) {
   if (pts.length < 3) return;
+
   let area = 0;
+
   pts.forEach((p, i) => {
     const q = pts[(i + 1) % pts.length];
     area += p.x * q.y - q.x * p.y;
   });
+
   addPoly(path, area < 0 ? [...pts].reverse() : pts);
 }
 
-export function addOval(path: SkPath, cx: number, cy: number, rx: number, ry: number) {
-  path.addOval(Skia.XYWHRect(cx - rx, cy - ry, rx * 2, ry * 2));
+export function addOval(
+  path: SkPathBuilder,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+) {
+  path.addOval(
+    Skia.XYWHRect(cx - rx, cy - ry, rx * 2, ry * 2),
+  );
 }
 
-export function addGridRect(path: SkPath, col: number, row: number, w: number, d: number) {
-  addPolyCCW(path, [g(col, row), g(col + w, row), g(col + w, row + d), g(col, row + d)]);
+export function addGridRect(
+  path: SkPathBuilder,
+  col: number,
+  row: number,
+  w: number,
+  d: number,
+) {
+  addPolyCCW(path, [
+    g(col, row),
+    g(col + w, row),
+    g(col + w, row + d),
+    g(col, row + d),
+  ]);
 }
 
-export function addLine(path: SkPath, a: P, b: P) {
+export function addLine(path: SkPathBuilder, a: P, b: P) {
   path.moveTo(a.x, a.y);
   path.lineTo(b.x, b.y);
 }
@@ -285,7 +319,7 @@ export function buildPitchedRoof(
     frontLeft: polyPath([D, C, rB, rA]),
     frontRight: polyPath([C, B, rB]),
     ridgeLine: polyPath([rA, rB]),
-    ridges,
+    ridges: ridges.build(),
     rA,
     rB,
     eaves: { A, B, C, D },
@@ -294,9 +328,9 @@ export function buildPitchedRoof(
 
 /** Adds a structured architectural window (glass + mullion cross + stone sill & header lintel). */
 export function addStructuredWindow(
-  glassPath: SkPath,
-  mullionPath: SkPath,
-  trimPath: SkPath,
+  glassPath: SkPathBuilder,
+  mullionPath: SkPathBuilder,
+  trimPath: SkPathBuilder,
   a: P,
   b: P,
   t0: number,
@@ -317,7 +351,7 @@ export function addStructuredWindow(
 }
 
 /** Adds clean horizontal masonry / clapboard siding lines along a wall. */
-export function addWallCourses(path: SkPath, a: P, b: P, zStart: number, zEnd: number, step = 6.5) {
+export function addWallCourses(path: SkPathBuilder, a: P, b: P, zStart: number, zEnd: number, step = 6.5) {
   for (let z = zStart; z < zEnd; z += step) {
     addLine(path, { x: a.x, y: a.y - z }, { x: b.x, y: b.y - z });
   }
@@ -351,5 +385,8 @@ export function awningPaths(
       { x: pa.x + dx, y: pa.y - z + dy + drop },
     ]);
   }
-  return { A, B };
+  return {
+    A: A.build(),
+    B: B.build(),
+  };
 }

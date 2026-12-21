@@ -332,14 +332,14 @@ function getBoundaryWoodlandGeo(): WoodlandGeo {
   });
 
   woodlandCache = {
-    underFloor,
-    canopyDark,
-    canopyMid,
-    canopyLight,
-    trunks,
-    pineDark,
-    pineMid,
-    pineTop,
+    underFloor: underFloor.build(),
+    canopyDark: canopyDark.build(),
+    canopyMid: canopyMid.build(),
+    canopyLight: canopyLight.build(),
+    trunks: trunks.build(),
+    pineDark: pineDark.build(),
+    pineMid: pineMid.build(),
+    pineTop: pineTop.build(),
   };
   return woodlandCache;
 }
@@ -392,7 +392,7 @@ const CityGroundVegetation = memo(function CityGroundVegetation({ season }: { se
     addOval(hedge, p.x, p.y - 2, 8.5, 5);
   });
 
-  return <Path path={hedge} color={palette.leafDark} />;
+  return <Path path={hedge.build()} color={palette.leafDark} />;
 });
 
 export function getVegetationDepthItems(
